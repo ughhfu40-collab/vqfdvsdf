@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KSM — заказ и остатки</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Перейти к заказу</a>
+<header class="top"><div class="top-in">
+  <span class="brand">KSM · остатки стекла</span>
+  <nav aria-label="Разделы">
+    <button data-t="order" aria-current="page">Заказ</button>
+    <button data-t="managers">Менеджеры M1–M5</button>
+    <button data-t="stock">Склад</button>
+  </nav>
+  <span class="pick"><label class="cap" for="orderSel">Заказ</label> <select id="orderSel"></select></span>
+  <span class="plan-state cap" id="planState" role="status"></span>
+</div></header>
+
+<main id="main" tabindex="-1">
+<section id="t-order" class="stack" aria-labelledby="orderTitle">
+  <!-- 1. Заказ -->
+  <div class="panel order">
+    <div class="order-id">
+      <h1 id="orderTitle">Заказ</h1>
+      <p class="order-meta" id="orderMeta"></p>
+    </div>
+    <div class="parts" id="parts" role="group" aria-label="Детали заказа"></div>
+  </div>
+
+  <!-- 2. Цена выбора -->
+  <section class="panel" id="choice" aria-labelledby="choiceTitle" aria-busy="false"></section>
+
+  <!-- 3. Действие и цена -->
+  <section class="panel act" id="action" aria-label="Выбор остатка и цена"></section>
+
+  <!-- 4. После выбора -->
+  <section class="panel after" id="after" aria-label="Ответ клиенту и напоминание" hidden></section>
+</section>
+
+<section id="t-managers" class="panel" hidden aria-labelledby="mgrTitle">
+  <h2 id="mgrTitle">Проверка менеджеров</h2>
+  <p class="cap" style="margin-block:var(--s2) var(--s3)">По файлу заявок applications_open.csv.</p>
+  <div id="mgr"></div>
+  <p class="note">Конверсия — доля заявок, закончившихся продажей. Средний чек — средняя сумма проданных заявок. Повторные — заявки клиентов, у которых уже были заявки. Вернувшиеся — клиент оставил новую заявку в течение 60 дней.</p>
+</section>
+
+<section id="t-stock" class="stack" hidden>
+  <div class="panel"><h2>Добавить остаток</h2>
+    <div class="form-row" style="margin-block-start:var(--s3)">
+      <label>Материал<select id="nmat"></select></label>
+      <label>Длина, мм<input id="nl" type="number" inputmode="numeric" value="800" style="inline-size:7rem"></label>
+      <label>Ширина, мм<input id="nw" type="number" inputmode="numeric" value="600" style="inline-size:7rem"></label>
+      <label>Стеллаж и ячейка<input id="npl" placeholder="Стеллаж A, ячейка 41"></label>
+      <label class="inline"><input id="nd" type="checkbox"> С дефектом</label>
+      <button class="btn-2" id="addBtn">Добавить остаток</button>
+    </div><p id="addMsg" class="cap" role="status" style="margin-block-start:var(--s2)"></p></div>
+  <div class="panel"><h2>Загрузить свои файлы</h2>
+    <div class="form-row" style="margin-block-start:var(--s3)">
+      <label>Файл<select id="upKind"><option value="stock">Склад (stock*.csv)</option><option value="orders">Заказы (orders*.csv)</option></select></label>
+      <label>CSV<input type="file" id="upFile" accept=".csv"></label>
+      <button class="btn-2" id="upBtn">Загрузить и пересчитать</button>
+      <button class="linkbtn" id="resetBtn">Вернуть открытый набор</button>
+    </div>
+    <p id="upMsg" class="cap" role="status" style="margin-block-start:var(--s2)"></p>
+    <p class="note">Пересчёт раскроя занимает около 20 секунд. Текущий проверенный план: <a href="/api/solution.csv">скачать solution.csv</a>.</p></div>
+  <div class="panel"><h2>Остатки на продажу</h2><p class="cap" style="margin-block:var(--s1) var(--s3)">Не вошли в раскрой и не зарезервированы.</p><div id="cards"></div></div>
+</section>
+</main>
+
+<script type="module" src="/static/js/main.js"></script>
+</body>
+</html>
