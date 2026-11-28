@@ -138,5 +138,15 @@ class ReturnModel:
         return sorted(apps, key=lambda a: (-self.score(a), a['app_id']))[:k]
 
 
+def rule_key(x):
+    """Опубликованное правило организаторов (selfcheck.py, ref_precision): больше прошлых заявок, без жалобы,
+    менеджер не M4, меньше дней с последнего контакта. Равные — в порядке файла (sorted устойчив)."""
+    return (-int(x['прошлых_заявок']), int(x['жалоба']), x['manager'] == 'M4', int(x['дней_с_последнего_контакта']))
+
+
+def rule_pick(apps, k=25):
+    return sorted(apps, key=rule_key)[:k]
+
+
 def train_default(open_apps_path):
     return ReturnModel().fit(rd(open_apps_path))

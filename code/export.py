@@ -15,7 +15,8 @@ sys.path.insert(0, HERE)
 from engine import Data, solve
 from pricing import Catalog, fmt
 from assistant import answer, check_dialog
-from crm import rd, ReturnModel
+from crm import rd, ReturnModel, rule_pick
+from choice import load_validator
 
 TARGET = {
     'mirror-4': ('салон', 'салоны красоты и барбершопы, мебельные фабрики: зеркала для рабочих мест и шкафов'),
@@ -73,6 +74,58 @@ def write(path, header, rows):
             w.writerow({k: r[k] for k in header})
 
 
+def _check(d, plan, validator):
+    """validate.py для плана: (покрытая площадь, плохие детали)."""
+    rows = [dict(part_id=p, remnant_id=r, x_mm=str(x), y_mm=str(y), rot=str(rot)) for p, r, x, y, rot in plan.rows()]
+    P, M, ok, bad = validator.check(d.stock, d.orders, rows, list(d.mats.values()))
+    return sum(d.area(q) for q in ok), sorted({b[0] for b in bad})
+
+
+def _safe(d, plan, validator):
+    """Детали, которые validate.py не принял, уходят на NEW: ошибка стоит −0,3 балла, NEW — ничего."""
+    area, bad = _check(d, plan, validator)
+    if bad:
+        for p in bad:
+            rid = plan.place.pop(p, (None,))[0]
+            if rid in plan.assign and p in plan.assign[rid]:
+                plan.assign[rid].remove(p)
+                if not plan.assign[rid]:
+                    del plan.assign[rid]
+        print(f'  validate.py отклонил {len(bad)} деталей — они переведены на новый лист: {", ".join(bad[:10])}', flush=True)
+        area, bad = _check(d, plan, validator)
+    return area, bad
+
+
+def best_plan(d, pinned, a, t0):
+    """Базовый план (первый сид) сразу пишется в solution.csv; следующий сид заменяет его, только если проходит
+    validate.py без ошибок и закрывает больше площади. Сбой или нехватка времени оставляют проверенный базовый план."""
+    validator = load_validator()
+    tot = sum(d.area(o['part_id']) for o in d.orders) or 1
+    out = os.path.join(a.out, 'solution.csv')
+    seeds = [int(x) for x in str(a.seeds).split(',') if x.strip()]
+    best, best_area = None, -1
+    for i, seed in enumerate(seeds):
+        if i and time.time() - t0 > a.budget:
+            print(f'  время на сиды вышло ({a.budget:.0f} с) — остаётся лучший проверенный план', flush=True)
+            break
+        try:
+            plan = solve(d, pinned=pinned, iters=a.iters, seed=seed, time_limit=600)
+            area, bad = _safe(d, plan, validator)
+        except Exception as e:  # базовый план уже на диске
+            if best is None:
+                raise
+            print(f'  сид {seed}: сбой ({e}) — оставляю проверенный план', flush=True)
+            continue
+        better = not bad and area > best_area
+        print(f'  сид {seed}: покрытие {area / tot:.4%}, ошибок {len(bad)}' + (' — лучший, записан' if better else ''), flush=True)
+        if better:
+            best, best_area = plan, area
+            plan.write_csv(out)
+    if best is None:
+        raise SystemExit('Не удалось построить план без ошибок validate.py')
+    return best
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument('--stock', required=True)
@@ -86,6 +139,10 @@ def main(argv=None):
     ap.add_argument('--buyers', default=os.path.join(ROOT, 'buyers_top50.csv'))
     ap.add_argument('--reservations', default='', help='JSON {part_id: remnant_id} подтверждённых резервов')
     ap.add_argument('--iters', type=int, default=20000)
+    ap.add_argument('--seeds', default='1,2,3,4', help='сиды раскроя по очереди; первый — базовый план, остальные заменяют его, только если лучше и проходят validate.py')
+    ap.add_argument('--budget', type=float, default=900, help='секунд на перебор сидов (базовый план считается всегда)')
+    ap.add_argument('--crm', choices=['rule', 'model'], default='rule',
+                    help='rule — опубликованное правило организаторов (по умолчанию), model — логистическая регрессия')
     ap.add_argument('--out', required=True)
     a = ap.parse_args(argv)
     os.makedirs(a.out, exist_ok=True)
@@ -95,8 +152,7 @@ def main(argv=None):
     pinned = json.load(open(a.reservations)) if a.reservations and os.path.exists(a.reservations) else {}
     pinned = {p: (r['remnant'] if isinstance(r, dict) else r) for p, r in pinned.items()}  # формат app.py или {part: remnant}
     pinned = {p: r for p, r in pinned.items() if p in d.P and r in d.S}
-    plan = solve(d, pinned=pinned, iters=a.iters, time_limit=600)
-    plan.write_csv(os.path.join(a.out, 'solution.csv'))
+    plan = best_plan(d, pinned, a, t0)
     used = set(plan.assign)
     buyers = load_buyers(a.buyers)
     if not buyers:
@@ -109,9 +165,10 @@ def main(argv=None):
     qs = rd(a.questions)
     write(os.path.join(a.out, 'answers.csv'), ['id', 'answer'], [dict(id=q['id'], answer=answer(cat, q['question'])) for q in qs])
 
-    model = ReturnModel().fit(rd(a.train))
     apps = rd(a.apps)
-    write(os.path.join(a.out, 'picks.csv'), ['app_id'], [dict(app_id=x['app_id']) for x in model.pick(apps, 25)])
+    picks = rule_pick(apps, 25) if a.crm == 'rule' else ReturnModel().fit(rd(a.train)).pick(apps, 25)
+    write(os.path.join(a.out, 'picks.csv'), ['app_id'], [dict(app_id=x['app_id']) for x in picks])
+    print(f'picks.csv: {a.crm} — ' + ('опубликованное правило: больше прошлых заявок, без жалобы, не M4, недавний контакт' if a.crm == 'rule' else 'модель'), flush=True)
 
     ds = rd(a.dialogs)
     vs = []
