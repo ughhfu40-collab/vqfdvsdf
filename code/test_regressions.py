@@ -164,5 +164,18 @@ for label, path in (('с меткой', os.path.join(ROOT, 'data/open/applicatio
     check(f'7. независимый пересчёт M1–M5 совпадает с экраном ({label})', not diff and has_ == (label == 'с меткой'),
           '; '.join(diff) or f'{len(rows_)} заявок, доля вернувшихся: ' + ('есть' if has_ else '«—»'))
 
+# ---- 8. picks: те же 25 app_id, что у правила selfcheck.py (ref_precision), и при равенствах на 25-м месте
+import importlib.util as _iu, random as _rnd
+_sp = _iu.spec_from_file_location('sc', os.path.join(ROOT, 'data/open/selfcheck.py')); _sc = _iu.module_from_spec(_sp); _sp.loader.exec_module(_sc)
+def _same(rows):
+    ids = {x['app_id'] for x in _crm.rule_pick(rows, 25)}
+    return len(ids) == 25 and _sc.ref_precision([dict(r, вернулся_за_60_дней='1' if r['app_id'] in ids else '0') for r in rows]) == 1.0
+_g = _rnd.Random(7)
+_syn = [dict(app_id=f'T{i:03d}', прошлых_заявок=str(_g.choice([3, 3, 3, 2])), жалоба='0', manager=_g.choice(['M1', 'M4']),
+             дней_с_последнего_контакта=str(_g.choice([10, 10, 20]))) for i in range(120)]
+check('8. picks = правило selfcheck: открытый набор 700, 260 без метки, синтетика с равенствами на границе',
+      _same(_crm.rd(os.path.join(ROOT, 'data/open/applications_open.csv'))) and
+      _same(_crm.rd(os.path.join(ROOT, 'rehearsal_open/applications_260_nolabel.csv'))) and _same(_syn))
+
 print(f'ИТОГ: {n} проверок, ' + ('все пройдены' if ok_all else 'есть ошибки'))
 sys.exit(0 if ok_all else 1)

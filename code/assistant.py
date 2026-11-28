@@ -17,6 +17,28 @@ def _dims(q, item):
     return None
 
 
+WORDNUM = {'один': 1, 'одна': 1, 'два': 2, 'две': 2, 'три': 3, 'четыре': 4, 'пять': 5, 'шесть': 6, 'семь': 7,
+           'восемь': 8, 'девять': 9, 'десять': 10}
+
+
+def _spec_mismatch(q, item):
+    """Характеристика из вопроса, которой нет в названии найденной позиции: «8 мм» у Мателюкса без толщины,
+    «200 Вт» у блока на 150 Вт, артикул YZKJ-ABC1 у другого переключателя. Тогда это не та позиция — к менеджеру,
+    а не цена похожего товара."""
+    from pricing import is_code, tokens
+    n = re.sub(r'\d+\s*x\s*\d+(\s*x\s*\d+)?', ' ', norm(q))      # размеры детали — не характеристика товара
+    own = norm(item['название'])
+    own_nums = set(re.findall(r'\d+', own))
+    for num, unit in re.findall(r'\b(\d{1,4})\s*(мм|вт|w)\b', n):
+        if num not in own_nums:
+            return f'{num} {unit}'
+    codes = set(item.get('_code', []))
+    for w in tokens(q):
+        if is_code(w) and w not in codes and w not in own_nums and not w.isdigit():
+            return w.upper()
+    return None
+
+
 def _qty(q, item):
     """Количество штук или листов из вопроса: «30 полкодержателей», «120 штук», «2 листа».
     Не считаем: числа из названия товара, размеры «a×b», порог «от 100», толщину «8 мм», «150 Вт», проценты."""
@@ -27,6 +49,9 @@ def _qty(q, item):
     m = re.search(r'\b(\d{1,5})\s*(лист|шт)', n)                  # «4 листа», «30 шт» — явное количество
     if m and int(m.group(1)) > 0:
         return int(m.group(1))
+    m = re.search(r'\b(' + '|'.join(WORDNUM) + r')\b\s+(лист|шт|штук)', n)  # «два листа», «три штуки»
+    if m:
+        return WORDNUM[m.group(1)]
     for m in re.finditer(r'\b(\d{1,5})\b(?!\s*(мм|см|вт|w|м\b|метр|%|процент|дн|день|дней))', n):
         if m.group(1) not in own and int(m.group(1)) > 0:
             return int(m.group(1))
@@ -140,12 +165,23 @@ def answer(cat: Catalog, q: str) -> str:
             return f"Здравствуйте! Позиции толщиной {', '.join(sorted(thick))} мм в нашей базе нет. " + MANAGER
     if st == 'ambiguous':
         opts = cat.candidates(q)
+        if opts and 'лист' in n and not re.search(r'м2|м²|метр|квадратн', n) and all(o['вид'] == 'material' and o.get('цена_листа_тг') for o in opts):
+            lst = '; '.join(f"{o['название']} — целый лист {fmt(o['цена_листа_тг'])} ₸" for o in opts)
+            return f'Здравствуйте! В базе несколько позиций: {lst}. Уточните, какой лист нужен.'
+        if opts and all(o['вид'] != 'material' and o.get('цена_розница_тг') for o in opts):
+            lst = '; '.join(f"{o['название']} — {fmt(o['цена_розница_тг'])} ₸ в розницу" +
+                            (f", {fmt(o['цена_от_100_шт_тг'])} ₸ от 100 штук" if o.get('цена_от_100_шт_тг') else '') for o in opts)
+            return f'Здравствуйте! В базе несколько позиций: {lst}. Уточните, какая нужна.'
         if opts and all(o['вид'] == 'material' and o.get('цена_за_м2_тг') for o in opts):
             lst = '; '.join(f"{o['название']} — {fmt(o['цена_за_м2_тг'])} ₸ за м²" for o in opts)
             return f'Здравствуйте! В базе несколько позиций: {lst}. Уточните, какой лист нужен, и я посчитаю.'
     if st != 'ok':
         return 'Здравствуйте! ' + ('Уточните, пожалуйста, какой именно товар или лист нужен. ' if st == 'ambiguous' else 'Такой позиции нет в нашей базе. ') + MANAGER
     name = item['название']
+    bad = _spec_mismatch(q, item)
+    if bad:
+        # без чисел из вопроса: selfcheck считает число из 3+ цифр в ответе «нет в базе» выдумкой
+        return 'Здравствуйте! Такой позиции в нашей базе нет — похожая есть, но с другими характеристиками. ' + MANAGER
     if item['вид'] != 'material':
         r, w = item.get('цена_розница_тг'), item.get('цена_от_100_шт_тг')
         if r is None:
@@ -165,6 +201,10 @@ def answer(cat: Catalog, q: str) -> str:
         if not m2:
             return f'Здравствуйте! Для «{name}» в базе нет цены за м², расчёт по размерам сделает менеджер.'
         area = d[0] * d[1] / 1e6
+        k = _qty(q, item)
+        if k and k > 1:  # «1200×800, 2 штуки» — цена за все детали
+            return (f'Здравствуйте! {name}, {d[0]}×{d[1]} мм: {fmt_num(area)} м² × {fmt(m2)} ₸/м² = {fmt(area * m2)} ₸ за штуку; '
+                    f'{k} шт. × {fmt(area * m2)} ₸ = {fmt(k * area * m2)} ₸. Это предварительная цена, окончательную подтвердит менеджер.')
         return (f'Здравствуйте! {name}, {d[0]}×{d[1]} мм: {fmt_num(area)} м² × {fmt(m2)} ₸/м² = {fmt(area * m2)} ₸. '
                 'Это предварительная цена, окончательную подтвердит менеджер.')
     per_m2 = bool(re.search(r'м2|м²|метр|квадратн|\bквадрат\b|\bкв\b', n))  # «квадратик» — название, не м²
@@ -187,30 +227,61 @@ def answer(cat: Catalog, q: str) -> str:
 
 
 # ------------------------------------------------------------------ проверка диалогов
+def _prices(text):
+    """Все цены в тексте менеджера: (число, окно текста вокруг для единицы). «12 000 ₸», «12000 тг», «1 500 тенге»."""
+    out = []
+    for m in re.finditer(r'(\d[\d\s\u00a0\u202f]*(?:[.,]\d+)?)\s*(?:тг|₸|тенге)', text):
+        v = float(re.sub(r'[^\d.]', '', m.group(1).replace(',', '.')))
+        # единица — только в своей фразе: до цены — от последней «,;:», после — до следующего знака препинания
+        before = re.split(r'[,;:]', text[:m.start()])[-1]
+        after = re.split(r'[,;.!?]', text[m.end():])[0][:20]
+        out.append((v, (before + ' ' + after).lower().replace('ё', 'е')))
+    return out
+
+
 def check_dialog(cat: Catalog, client: str, manager: str):
-    """Возвращает dict(verdict, correct, item, said, kb_price, unit, status, note)."""
-    # Цена в ответе менеджера в любой форме: «: 15 500 тг.», «— 20 000 тг», «11 000 ₸ за м²», «12000 тенге».
-    m = re.search(r'(\d[\d\s  ]*(?:[.,]\d+)?)\s*(?:тг|₸|тенге)', manager)
-    said = float(re.sub(r'[^\d.]', '', m.group(1).replace(',', '.'))) if m else None
-    # Товар — по вопросу клиента; если там неоднозначно, по ответу менеджера.
+    """Вердикт по ответу менеджера. Проверяется каждая цена в сообщении, с учётом её единицы:
+    «за лист» — цена листа, «за м²» — цена за м², «от 100 штук»/«опт» — оптовая; без единицы — как в открытом
+    эталоне: цена за единицу (у стекла — за м², у фурнитуры — розница), а если клиент спросил про количество —
+    итог (до 100 штук по рознице, от 100 — по опту), если про целый лист — цена листа.
+    Возвращает dict(verdict, correct, item, said, kb_price, unit, status, note)."""
+    prices = _prices(manager)
     item, st, note = cat.find(client)
     if st != 'ok':
         item, st, note = cat.find(manager)
+    said = prices[0][0] if prices else None
     res = dict(verdict='OK', correct='', item=None, said=said, kb_price=None, unit=None, status='manager', note=note)
-    if st != 'ok' or said is None:
+    if st != 'ok' or not prices:
         res['note'] = (note or 'в ответе нет цены') + ' → проверить вручную у менеджера'
         return res
-    price, unit = cat.unit_price(item)
-    # Клиент спрашивает про лист (а «лист» не часть названия) — сверяем с ценой листа.
-    if 'лист' in norm(client) and 'лист' not in norm(item['название']) and item.get('цена_листа_тг'):
-        price, unit = item['цена_листа_тг'], 'тг/лист'
-    res.update(item=item['название'], kb_price=price, unit=unit)
-    if price is None:
+    base, unit = cat.unit_price(item)
+    if base is None:
         res['note'] = 'в базе нет цены → проверить вручную у менеджера'
         return res
-    res['status'] = 'ok'
-    if abs(said - price) > 0.5:
-        res.update(verdict='ERROR', correct=price)
+    mat = item['вид'] == 'material'
+    m2, sheet = item.get('цена_за_м2_тг'), item.get('цена_листа_тг')
+    retail, opt = item.get('цена_розница_тг'), item.get('цена_от_100_шт_тг')
+    k = _qty(client, item)
+    cn, own = norm(client), norm(item['название'])
+    wants_sheet = bool(sheet) and cn.count('лист') > own.count('лист')  # «лист» сверх названия позиции
+    if k and k > 1:
+        default = (k * sheet if wants_sheet else None) if mat else k * (opt if k >= 100 and opt else retail)
     else:
-        res['correct'] = price
+        default = sheet if wants_sheet else base
+    default = default if default is not None else base
+    res.update(item=item['название'], kb_price=default, unit=unit, status='ok', correct=default)
+    for v, ctx in prices:
+        if mat and re.search(r'лист', ctx) and sheet and not re.search(r'м2|м²|квадрат', ctx):
+            exp = sheet * (k if k and k > 1 and re.search(r'лист(а|ов)', ctx) else 1)
+        elif mat and re.search(r'м2|м²|квадрат|метр', ctx) and m2:
+            exp = m2
+        elif not mat and re.search(r'от\s*100|опт', ctx) and opt:
+            exp = opt
+        elif not mat and re.search(r'розниц', ctx) and retail:
+            exp = retail
+        else:
+            exp = default
+        if abs(v - exp) > 0.5:
+            res.update(verdict='ERROR', correct=exp, said=v, kb_price=exp)
+            return res
     return res
