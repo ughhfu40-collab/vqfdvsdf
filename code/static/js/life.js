@@ -90,6 +90,13 @@ async function fill() {
     catch (e) { el.innerHTML = `<p>Не удалось посчитать: ${esc(e.message)}. Работаем с обычным планом.</p>`; return; }
   }
   if (st.focus === part && $('#lifeBody')) $('#lifeBody').innerHTML = body(cache.get(part));
+  // Пришли по ссылке «что останется после резки»: один раз показываем раскрытие, а не верх «Цены выбора».
+  if (st.lifeScroll) {
+    st.lifeScroll = false;
+    const sm = $('#lifeDetails summary');
+    sm.focus({ preventScroll: true });
+    $('#lifeDetails').scrollIntoView({ block: 'start' });
+  }
 }
 
 export function bindLife() {

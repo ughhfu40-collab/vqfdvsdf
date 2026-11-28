@@ -25,6 +25,7 @@ Object.assign(ui, {
 const TABS = ['home', 'order', 'managers', 'stock'];
 // ?life=1 — сразу раскрыть «Вторую жизнь остатка» у детали из ссылки
 st.lifeOpen = qs.get('life') === '1';
+st.lifeScroll = st.lifeOpen;
 
 async function init() {
   st.S = await api.getState();
