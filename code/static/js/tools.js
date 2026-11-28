@@ -67,8 +67,11 @@ export function initTools() {
   $('#askForm').onsubmit = async ev => {
     ev.preventDefault();
     try {
-      const r = await api.ask($('#askQ').value);
-      $('#askOut').innerHTML = `<p class="answer">${esc(r.answer)}</p><p class="cap">Только по базе знаний KSM: цену, наличие, срок и скидку без подтверждения менеджера ассистент не обещает.</p>`;
+      const r = await api.ask($('#askQ').value, st.card?.order, st.focus);
+      $('#askOut').innerHTML = `<p class="answer">${esc(r.answer)}</p>` + (r.queued
+        ? `<p class="msg" data-kind="ok">Передано менеджеру — вопрос №${r.queued.id} в разделе «Вопросы».</p>`
+        : '<p class="cap">Ответ только по активной базе знаний KSM. Цену, наличие, срок и скидку без менеджера ассистент не обещает.</p>');
+      ui.refreshQueue?.();
     } catch (e) { $('#askOut').innerHTML = `<p class="cap">${esc(e.message)}.</p>`; }
   };
 }

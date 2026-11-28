@@ -293,6 +293,22 @@ tbody tr:hover{background:#f8fafb}
 .msg[data-kind="err"]::before{content:"✕ "}
 .msg[data-kind="busy"]{background:var(--blue-tint);color:var(--blue)}
 
+/* ---------- ДАННЫЕ И ОЧЕРЕДЬ ВОПРОСОВ ---------- */
+.badge{display:inline-grid;place-items:center;min-inline-size:20px;block-size:20px;margin-inline-start:6px;padding:0 6px;border-radius:999px;background:#e8a33a;color:var(--graphite);font-size:.75rem;font-weight:800}
+.btn-2.danger{color:var(--err);border-color:#f0c2bd}
+.btn-2.danger:hover{border-color:var(--err)}
+#dataTable td .cap{display:inline}
+.batch-line{display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap;margin-block-start:var(--s3)}
+.backup-list{margin-block:var(--s3)}
+#dataMore .btn-row{margin-block:var(--s3)}
+.q-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--s3)}
+.q-item{background:var(--surface);border:1px solid var(--line);border-inline-start:4px solid #e8a33a;border-radius:var(--r-sm);padding:var(--s3) var(--s4);display:flex;flex-direction:column;gap:var(--s2)}
+.q-item.is-done{border-inline-start-color:var(--line);opacity:.8}
+.q-head{display:flex;justify-content:space-between;align-items:center;gap:var(--s3);flex-wrap:wrap}
+.q-text{font-size:1.0625rem;font-weight:650}
+#queueList>.more{margin-block-start:var(--s5)}
+#queueList>.more .q-list{margin-block-start:var(--s3)}
+
 /* ---------- адаптив ---------- */
 @media (max-width:1024px){
   .hero-in{grid-template-columns:minmax(0,1fr);padding:var(--s6) var(--s5)}
@@ -309,7 +325,9 @@ tbody tr:hover{background:#f8fafb}
   main{padding:var(--s4) var(--s4) var(--s6)}
   .top-in{padding-inline:var(--s4);column-gap:var(--s2);row-gap:var(--s1)}
   .top nav{order:3;flex-basis:100%}
-  .top nav button{padding-inline:var(--s2)}
+  .top nav{overflow-x:auto;scrollbar-width:none;max-width:100%}
+  .top nav::-webkit-scrollbar{display:none}
+  .top nav button{padding-inline:6px;white-space:nowrap;flex:none;font-size:.875rem}
   .hero{border-radius:12px}
   .hero-in{padding:var(--s5) var(--s4);gap:var(--s5)}
   .metric-in{flex-direction:column;align-items:flex-start;gap:var(--s2)}

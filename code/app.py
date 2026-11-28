@@ -17,13 +17,23 @@ from crm import rd, manager_stats, ReturnModel
 from choice import compare, load_validator, validate_plan
 import second_life
 from export import sale_cards, load_buyers
-from assistant import answer as kb_answer
-from csvcheck import parse as parse_csv, CsvError
+from assistant import answer as kb_answer, answer_full, check_dialog
+from csvcheck import parse as parse_csv, parse_kb, detect as detect_kind, CsvError, TITLE, LABEL
 
 OPEN = os.path.join(ROOT, 'data', 'open')
 STATE = os.environ.get('KSM_STATE', os.path.join(ROOT, 'data', 'state'))
 ITERS = 20000          # тот же лимит, что и в export.py → план на экране совпадает с solution.csv
 GROUP = {'mirror-4': 'зеркала', 'temp-4': 'калёное', 'temp-6': 'калёное'}
+# Рабочие файлы в хранилище STATE и их демо-версии из пакета кейса (data/open). Обычный запуск их не перезаписывает.
+FILES = {'stock': ('stock.csv', 'stock_open.csv'), 'orders': ('orders.csv', 'orders_open.csv'),
+         'materials': ('materials.csv', 'materials.csv'), 'kb': ('ksm_knowledge_base.json', 'ksm_knowledge_base.json'),
+         'applications': ('applications.csv', 'applications_open.csv')}
+BATCH = {'questions': ('questions_open.csv', 'answers.csv'), 'dialogs': ('dialogs_open.csv', 'verdicts.csv')}
+KEEP_BACKUPS = 15
+
+
+def SP(kind):
+    return os.path.join(STATE, FILES[kind][0])
 LOCK = threading.RLock()
 
 
@@ -54,27 +64,121 @@ class Store:
     def __init__(self, iters=ITERS, reset=False):
         self.iters = iters
         os.makedirs(STATE, exist_ok=True)
-        for name in ('stock.csv', 'orders.csv'):
-            p = os.path.join(STATE, name)
-            if reset or not os.path.exists(p):
-                shutil.copy(os.path.join(OPEN, name.replace('.csv', '_open.csv')), p)
         self.res_path = os.path.join(STATE, 'reservations.json')
+        self.queue_path = os.path.join(STATE, 'queue.json')
+        self.sources_path = os.path.join(STATE, 'sources.json')
+        self.history_path = os.path.join(STATE, 'written_off.json')
+        if reset:
+            self.backup('перед сбросом к демоданным')
+        for kind, (name, demo) in FILES.items():
+            if reset or not os.path.exists(SP(kind)):
+                shutil.copy(os.path.join(OPEN, demo), SP(kind))
+                self._source(kind, f'демоданные кейса ({demo})')
         if reset or not os.path.exists(self.res_path):
             json.dump({}, open(self.res_path, 'w'))
-        mats = {m['material_id'] for m in rd(os.path.join(OPEN, 'materials.csv'))}
-        for kind in ('stock', 'orders'):
-            try:
-                parse_csv(kind, open(os.path.join(STATE, f'{kind}.csv'), encoding='utf8').read(), mats)
-            except CsvError as e:
-                raise SystemExit(f'Сохранённый файл data/state/{kind}.csv не проходит проверку: {e} '
-                                 'Запустите с --reset, чтобы вернуть открытый набор.')
-        self.cat = Catalog(os.path.join(OPEN, 'ksm_knowledge_base.json'))
-        self.apps = rd(os.path.join(OPEN, 'applications_open.csv'))
-        self.model = ReturnModel().fit(self.apps)
+        for p, empty in ((self.queue_path, []), (self.history_path, [])):
+            if not os.path.exists(p):
+                json.dump(empty, open(p, 'w'))
+        # рабочие файлы проверяются при каждом запуске: испорченный файл не ломает приложение молча
+        try:
+            mats = {r_['material_id'] for r_ in parse_csv('materials', open(SP('materials'), encoding='utf8').read())}
+            for kind in ('stock', 'orders', 'applications'):
+                parse_csv(kind, open(SP(kind), encoding='utf8').read(), mats)
+            parse_kb(open(SP('kb'), encoding='utf8').read())
+        except CsvError as e:
+            raise SystemExit(f'Рабочие файлы в {STATE} не проходят проверку: {e} '
+                             'Восстановите их из папки backups или запустите с --reset (вернёт демоданные).')
         self.validator = load_validator()
         self.compare_cache = {}
         self.demo_cfg = json.load(open(os.path.join(ROOT, 'data', 'demo_case.json'), encoding='utf8'))
         self.reload()
+
+    # ------------------------------------------------------------ источники, резервные копии, очередь
+    def _json(self, path, default):
+        try:
+            return json.load(open(path, encoding='utf8'))
+        except (OSError, ValueError):
+            return default
+
+    def _source(self, kind, name):
+        src = self._json(self.sources_path, {})
+        src[kind] = dict(name=name, at=time.strftime('%Y-%m-%d %H:%M'))
+        json.dump(src, open(self.sources_path, 'w', encoding='utf8'), ensure_ascii=False, indent=1)
+
+    def backup(self, why):
+        """Полная копия рабочих файлов в STATE/backups/<время>/ — из неё можно восстановиться."""
+        if not any(os.path.exists(SP(k)) for k in FILES):
+            return None
+        stamp = time.strftime('%Y%m%d-%H%M%S')
+        dst = os.path.join(STATE, 'backups', stamp)
+        n = 1
+        while os.path.exists(dst):
+            n += 1
+            dst = os.path.join(STATE, 'backups', f'{stamp}-{n}')
+        os.makedirs(dst)
+        for kind in FILES:
+            if os.path.exists(SP(kind)):
+                shutil.copy(SP(kind), dst)
+        for p in (self.res_path, self.sources_path, self.history_path):
+            if os.path.exists(p):
+                shutil.copy(p, dst)
+        open(os.path.join(dst, 'ПРИЧИНА.txt'), 'w', encoding='utf8').write(why + '\n')
+        all_b = sorted(os.listdir(os.path.join(STATE, 'backups')))
+        for old in all_b[:-KEEP_BACKUPS]:
+            shutil.rmtree(os.path.join(STATE, 'backups', old), ignore_errors=True)
+        return dst
+
+    def backups(self):
+        root = os.path.join(STATE, 'backups')
+        out = []
+        for b in sorted(os.listdir(root), reverse=True) if os.path.isdir(root) else []:
+            why = ''
+            try:
+                why = open(os.path.join(root, b, 'ПРИЧИНА.txt'), encoding='utf8').read().strip()
+            except OSError:
+                pass
+            out.append(dict(id=b, why=why))
+        return out
+
+    def restore(self, bid=None):
+        """Вернуть рабочие файлы из резервной копии (по умолчанию — последней). Текущие сначала тоже копируются."""
+        bs = self.backups()
+        if not bs:
+            raise ValueError('резервных копий пока нет — они появляются при каждой загрузке файлов')
+        b = next((x for x in bs if x['id'] == bid), None) if bid else bs[0]
+        if not b:
+            raise ValueError('нет такой резервной копии')
+        src = os.path.join(STATE, 'backups', b['id'])
+        self.backup(f'перед восстановлением копии {b["id"]}')
+        for f in os.listdir(src):
+            if f != 'ПРИЧИНА.txt':
+                shutil.copy(os.path.join(src, f), os.path.join(STATE, f))
+        self.compare_cache.clear()
+        self.reload()
+        return b
+
+    @property
+    def queue(self):
+        return self._json(self.queue_path, [])
+
+    def enqueue(self, question, answer, order=None, part=None):
+        q = self.queue
+        item = dict(id=(max([x['id'] for x in q] or [0]) + 1), at=time.strftime('%Y-%m-%d %H:%M'), question=question,
+                    answer=answer, order=order, part=part, status='open')
+        q.append(item)
+        tmp = self.queue_path + '.new'
+        json.dump(q, open(tmp, 'w', encoding='utf8'), ensure_ascii=False, indent=1)
+        os.replace(tmp, self.queue_path)  # «Передано менеджеру» показываем только после записи на диск
+        return item
+
+    def queue_done(self, qid):
+        q = self.queue
+        for x in q:
+            if x['id'] == int(qid):
+                x['status'], x['done_at'] = 'done', time.strftime('%Y-%m-%d %H:%M')
+                json.dump(q, open(self.queue_path, 'w', encoding='utf8'), ensure_ascii=False, indent=1)
+                return x
+        raise ValueError('нет такого вопроса в очереди')
 
     @property
     def demo(self):
@@ -98,11 +202,23 @@ class Store:
         return {p: v['remnant'] for p, v in self.reservations.items()}
 
     def reload(self):
-        self.d = Data(os.path.join(STATE, 'stock.csv'), os.path.join(STATE, 'orders.csv'), os.path.join(OPEN, 'materials.csv'))
+        self.d = Data(SP('stock'), SP('orders'), SP('materials'))
+        self.cat = Catalog(SP('kb'), label=self._json(self.sources_path, {}).get('kb', {}).get('name'))
+        self.apps = rd(SP('applications'))
+        # Метка «вернулся» есть — модель учится на этих заявках; нет (рабочий файл) — на открытом наборе кейса
+        self.apps_labeled = bool(self.apps) and all((a.get(LABEL) or '') != '' for a in self.apps)
+        train = self.apps if self.apps_labeled else rd(os.path.join(OPEN, 'applications_open.csv'))
+        self.model = ReturnModel().fit(train)
+        self.model_source = 'загруженные заявки с меткой «вернулся»' if self.apps_labeled else \
+            'открытый набор кейса (700 заявок с меткой); в загруженных заявках метки нет'
         self.packer = Packer(self.d)
-        res = {p: v for p, v in self.reservations.items() if p in self.d.P and v['remnant'] in self.d.S}
+        allres = self.reservations
+        res = {p: v for p, v in allres.items() if p in self.d.P and v['remnant'] in self.d.S}
+        gone = [dict(v, part=p) for p, v in allres.items() if p not in res and v.get('status') == 'used']
+        if gone:  # запись о списании не теряется: уходит в историю списаний
+            json.dump(self._json(self.history_path, []) + gone, open(self.history_path, 'w', encoding='utf8'), ensure_ascii=False, indent=1)
         self.save_res(res)
-        key = h(os.path.join(STATE, 'stock.csv'), os.path.join(STATE, 'orders.csv'), json.dumps(self.pinned(), sort_keys=True), self.iters)
+        key = h(SP('stock'), SP('orders'), SP('materials'), json.dumps(self.pinned(), sort_keys=True), self.iters)
         self.plan_path = os.path.join(STATE, f'plan_{key}.csv')
         if os.path.exists(self.plan_path):
             self.plan = plan_from_csv(self.d, self.plan_path)
@@ -115,7 +231,7 @@ class Store:
 
     def adopt(self, plan_csv):
         """Принять уже проверенный план сравнения как базовый (после резерва)."""
-        key = h(os.path.join(STATE, 'stock.csv'), os.path.join(STATE, 'orders.csv'), json.dumps(self.pinned(), sort_keys=True), self.iters)
+        key = h(SP('stock'), SP('orders'), SP('materials'), json.dumps(self.pinned(), sort_keys=True), self.iters)
         dst = os.path.join(STATE, f'plan_{key}.csv')
         shutil.copy(os.path.join(ROOT, plan_csv), dst)
         self.reload()
@@ -156,7 +272,7 @@ class Store:
         for a in best:
             out.append(dict(client=a['client_id'], app=a['app_id'], type=a['тип_клиента'], manager=a['manager'], group=group,
                             score=round(self.model.score(a), 2), reasons=self.model.reasons(a)))
-        return dict(group=group, clients=out, offer=offer_rid)
+        return dict(group=group, clients=out, offer=offer_rid, model_source=self.model_source)
 
     def order_card(self, oid, focus=None):
         d = self.d
@@ -251,6 +367,9 @@ class Store:
         self.save_res(res)
         if plan_csv:
             self.adopt(plan_csv)
+        elif self.plan.place.get(pid, (None,))[0] == rid:
+            # остаток уже стоит за деталью в проверенном плане — тот же план годится и с закреплением, пересчёт не нужен
+            self.adopt(os.path.relpath(self.plan_path, ROOT))
         else:
             self.reload()
         return res[pid]
@@ -352,7 +471,7 @@ class Store:
         nums = [int(o['order_id'][1:]) for o in d.orders if o['order_id'][1:].isdigit()]
         pnums = [int(p[1:]) for p in d.P if p[1:].isdigit()]
         oid, pid = f'O{(max(nums) if nums else 0) + 1:03d}', f'P{(max(pnums) if pnums else 0) + 1:04d}'
-        orders_p = os.path.join(STATE, 'orders.csv')
+        orders_p = SP('orders')
         backup = {p: open(p, 'rb').read() for p in (orders_p, self.res_path)}
         try:
             self._with_temp_part(mid, L, W, prem, pid, oid)
@@ -386,8 +505,8 @@ class Store:
                 res[pid] = dict(remnant=rid, order=oid, status='reserved', at=time.strftime('%Y-%m-%d %H:%M'))
                 self.save_res(res)
             self._drop_temp_part(pid)
-            self.d = Data(os.path.join(STATE, 'stock.csv'), orders_p, os.path.join(OPEN, 'materials.csv'))
-            key = h(os.path.join(STATE, 'stock.csv'), orders_p, json.dumps(self.pinned(), sort_keys=True), self.iters)
+            self.d = Data(SP('stock'), orders_p, SP('materials'))
+            key = h(SP('stock'), orders_p, SP('materials'), json.dumps(self.pinned(), sort_keys=True), self.iters)
             Plan(self.d, assign, place).write_csv(os.path.join(STATE, f'plan_{key}.csv'))
             self.compare_cache.clear()
             self.reload()
@@ -410,11 +529,14 @@ class Store:
         return all(filecmp.cmp(os.path.join(STATE, f'{k}.csv'), os.path.join(OPEN, f'{k}_open.csv'), shallow=False)
                    for k in ('stock', 'orders'))
 
-    def ask(self, q):
+    def ask(self, q, order=None, part=None):
+        """Ответ по активной базе знаний. Если база не отвечает — вопрос записывается в очередь «Требует ответа»."""
         q = (q or '').strip()
         if not q:
             raise ValueError('введите вопрос клиента')
-        return dict(question=q, answer=kb_answer(self.cat, q))
+        a = answer_full(self.cat, q)
+        item = self.enqueue(q, a['text'], order, part) if a['handoff'] else None
+        return dict(question=q, answer=a['text'], handoff=a['handoff'], queued=item)
 
     def add_remnant(self, f):
         d = self.d
@@ -429,33 +551,141 @@ class Store:
             raise ValueError('длина и ширина должны быть больше нуля')
         n = max(int(r[1:]) for r in d.S if r[1:].isdigit()) + 1 if d.S else 1
         rid = f'R{n:03d}'
-        with open(os.path.join(STATE, 'stock.csv'), 'a', encoding='utf8', newline='') as fh:
+        with open(SP('stock'), 'a', encoding='utf8', newline='') as fh:
             csv.writer(fh).writerow([rid, mid, L, W, 0, '1' if str(f.get('дефект')) in ('1', 'true', 'on') else '0', f.get('место', '')])
         self.reload()
         return rid
 
     def upload(self, kind, content):
-        try:
-            rows = parse_csv(kind, content, self.d.mats)      # CsvError — ничего не записано
-        except CsvError as e:
-            msg = str(e)
-            raise CsvError(msg if msg.startswith('Файл не загружен') else 'Файл не загружен, прежние данные не изменены. ' + msg)
-        target = os.path.join(STATE, f'{kind}.csv')
-        backup = {p: open(p, 'rb').read() for p in (target, self.res_path)}
-        before = set(self.reservations)
-        tmp = target + '.new'
-        open(tmp, 'w', encoding='utf8').write(content.lstrip('\ufeff'))
-        os.replace(tmp, target)
+        """Совместимость: загрузка одного файла известного типа."""
+        r = self.upload_files([dict(name=f'{kind}.csv', content=content, kind=kind)])
+        r['rows'] = r['files'][0]['rows'] if r['files'] else 0
+        return r
+
+    def upload_files(self, files):
+        """Загрузка набора файлов кейса из браузера. Тип — по первой строке. Рабочие файлы (склад, заказы, материалы,
+        база знаний, заявки) заменяются вместе и только если: каждый файл проходит проверку, связи между ними целы
+        (материалы склада и заказов есть в materials.csv), не теряются активные резервы, а новый раскрой проходит
+        официальный validate.py без ошибок. Перед заменой — полная резервная копия. Вопросы и диалоги обрабатываются
+        пакетом и дают answers.csv / verdicts.csv для скачивания; очередь менеджера они не пополняют."""
+        if not files:
+            raise CsvError('Выберите один или несколько файлов.')
+        new, batch, names = {}, {}, {}
+        for f in files:
+            name, content = f.get('name') or 'файл', (f.get('content') or '').lstrip('\ufeff')
+            kind = f.get('kind') or detect_kind(name, content)
+            if kind in new or kind in batch:
+                raise CsvError(f'Два файла одного типа («{TITLE[kind]}»): {names[kind]} и {name}. Оставьте один.')
+            names[kind] = name
+            (batch if kind in BATCH else new)[kind] = content
+        mats_text = new.get('materials') or open(SP('materials'), encoding='utf8').read()
+        mats = {m['material_id'] for m in parse_csv('materials', mats_text)} if 'materials' in new else set(self.d.mats)
+        rows = {}
+        for kind, content in new.items():
+            try:
+                rows[kind] = parse_kb(content) if kind == 'kb' else parse_csv(kind, content, mats)
+            except CsvError as e:
+                raise CsvError(f'«{names[kind]}» ({TITLE[kind]}): {e}')
+        # связи: новые materials.csv должны покрывать склад и заказы, которые остаются прежними
+        if 'materials' in new:
+            for kind in ('stock', 'orders'):
+                if kind in new:
+                    continue
+                miss = sorted({r_['material_id'] for r_ in rd(SP(kind))} - mats)
+                if miss:
+                    raise CsvError(f'В новом materials.csv нет материалов {", ".join(miss)}, а они есть в текущем файле '
+                                   f'«{TITLE[kind]}». Загрузите вместе с materials.csv исправленные склад и заказы '
+                                   '(выберите несколько файлов сразу) или добавьте эти материалы в materials.csv.')
+        # активные резервы и списания
+        parts = {r_['part_id']: r_ for r_ in rows['orders']} if 'orders' in rows else None
+        rems = {r_['remnant_id']: r_ for r_ in rows['stock']} if 'stock' in rows else None
+        conflicts, archived = [], []
+        for p, v in self.reservations.items():
+            lost = (parts is not None and p not in parts) or (rems is not None and v['remnant'] not in rems)
+            if not lost and parts is not None and rems is not None and parts[p]['material_id'] != rems[v['remnant']]['material_id']:
+                lost = True
+            if lost and v.get('status') == 'used':
+                archived.append(f"{p} → {v['remnant']}")
+            elif lost:
+                conflicts.append(f"{p} (заказ {v['order']}) → {v['remnant']}")
+        if conflicts:
+            raise CsvError('Файлы не загружены: в них нет деталей или остатков с активным резервом: ' + '; '.join(conflicts) +
+                           '. Снимите эти резервы на экране заказа или оставьте эти строки в файлах, затем загрузите снова.')
+        result = dict(files=[dict(name=names[k], kind=k, title=TITLE[k],
+                                  rows=len(rows[k]['товары']) if k == 'kb' else len(rows[k])) for k in new],
+                      archived=archived, batch={}, dropped_reservations=[])
+        if new:
+            bdir = self.backup('перед загрузкой: ' + ', '.join(names[k] for k in new))
+            for kind, content in new.items():
+                tmp = SP(kind) + '.new'
+                open(tmp, 'w', encoding='utf8').write(content)
+                os.replace(tmp, SP(kind))
+            self.compare_cache.clear()
+            try:
+                self.reload()
+                if self.check['errors'] or self.check['missing']:
+                    raise RuntimeError(f"validate.py: ошибок {self.check['errors']}, пропусков {self.check['missing']}")
+            except Exception as e:
+                for f in os.listdir(bdir):
+                    if f != 'ПРИЧИНА.txt':
+                        shutil.copy(os.path.join(bdir, f), os.path.join(STATE, f))
+                self.compare_cache.clear()
+                self.reload()
+                raise CsvError(f'Файлы не загружены: новый раскрой не прошёл проверку ({e}). Прежние данные и резервы восстановлены.')
+            for kind in new:
+                self._source(kind, names[kind])
+            self.reload()  # подпись источника базы знаний в «Как посчитано»
+            result['plan_check'] = dict(coverage=self.check['coverage'], errors=self.check['errors'], missing=self.check['missing'])
+        for kind, content in batch.items():
+            try:
+                rows_b = parse_csv(kind, content)
+            except CsvError as e:
+                raise CsvError(f'«{names[kind]}» ({TITLE[kind]}): {e}' + (' Рабочие файлы при этом обновлены.' if new else ''))
+            out = os.path.join(STATE, 'batch', BATCH[kind][1])
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            with open(out, 'w', encoding='utf8', newline='') as fh:
+                w = csv.writer(fh)
+                if kind == 'questions':
+                    w.writerow(['id', 'answer'])
+                    hand = 0
+                    for q in rows_b:
+                        a = answer_full(self.cat, q['question'])
+                        hand += a['handoff']
+                        w.writerow([q['id'], a['text']])
+                    result['batch'][kind] = dict(file=BATCH[kind][1], rows=len(rows_b), to_manager=hand, name=names[kind])
+                else:
+                    w.writerow(['id', 'verdict', 'correct'])
+                    err = 0
+                    for x in rows_b:
+                        v = check_dialog(self.cat, x['client'], x['manager'])
+                        err += v['verdict'] == 'ERROR'
+                        w.writerow([x['id'], v['verdict'], v['correct']])
+                    result['batch'][kind] = dict(file=BATCH[kind][1], rows=len(rows_b), errors=err, name=names[kind])
+        return result
+
+    def reset_demo(self):
+        """Демоданные кейса вместо рабочих файлов. Текущие файлы сначала копируются в backups; очередь вопросов остаётся."""
+        self.backup('перед сбросом к демоданным')
+        for kind, (name, demo) in FILES.items():
+            shutil.copy(os.path.join(OPEN, demo), SP(kind))
+            self._source(kind, f'демоданные кейса ({demo})')
+        json.dump({}, open(self.res_path, 'w'))
         self.compare_cache.clear()
-        try:
-            self.reload()
-        except Exception as e:
-            for p, b in backup.items():
-                open(p, 'wb').write(b)
-            self.reload()
-            raise CsvError(f'Файл не загружен: раскрой по нему не строится ({e}). Прежние данные восстановлены.')
-        dropped = sorted(before - set(self.reservations))
-        return dict(rows=len(rows), dropped_reservations=dropped)
+        self.reload()
+
+    def data_info(self):
+        src = self._json(self.sources_path, {})
+        counts = dict(stock=len(self.d.S), orders=len(self.d.P), materials=len(self.d.mats), kb=len(self.cat.items),
+                      applications=len(self.apps))
+        kinds = [dict(kind=k, title=TITLE[k], file=FILES[k][0], source=src.get(k, {}).get('name', '—'),
+                      at=src.get(k, {}).get('at', ''), rows=counts[k], example=f'/api/example/{k}', demo=FILES[k][1]) for k in FILES]
+        for k in BATCH:
+            out = os.path.join(STATE, 'batch', BATCH[k][1])
+            kinds.append(dict(kind=k, title=TITLE[k], file=BATCH[k][1], example=f'/api/example/{k}', batch=True, demo=BATCH[k][0],
+                              result=f'/api/batch/{BATCH[k][1]}' if os.path.exists(out) else None))
+        return dict(kinds=kinds, backups=self.backups()[:5], state_dir=STATE, model_source=self.model_source,
+                    kb_source=self.cat.source, reservations=len(self.reservations),
+                    history=len(self._json(self.history_path, [])))
 
 
 # ---------------------------------------------------------------- HTTP
@@ -465,10 +695,12 @@ class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def send(self, code, body, ctype='application/json; charset=utf-8'):
+    def send(self, code, body, ctype='application/json; charset=utf-8', filename=None):
         b = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode()
         self.send_response(code)
         self.send_header('Content-Type', ctype)
+        if filename:  # скачивание файла из браузера
+            self.send_header('Content-Disposition', f'attachment; filename="{filename}"')
         self.send_header('Content-Length', str(len(b)))
         self.send_header('Cache-Control', 'no-store')
         self.end_headers()
@@ -478,6 +710,10 @@ class H(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         s = self.store
+        if u.path == '/api/ping':  # проверка «это KSM и с каким хранилищем» для защиты от второго экземпляра
+            return self.send(200, dict(app='ksm', state=os.path.realpath(STATE), ready=s is not None))
+        if s is None and u.path.startswith('/api/'):
+            return self.send(503, {'error': 'Готовлю данные и раскрой — подождите несколько секунд и обновите страницу.'})
         try:
             with LOCK:
                 if u.path in ('/', '/index.html'):
@@ -505,6 +741,28 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200 if c else 404, c or {'error': 'нет такого заказа'})
                 if u.path == '/api/second_life':
                     return self.send(200, s.second_life(q.get('part', '')))
+                if u.path == '/api/data':
+                    return self.send(200, s.data_info())
+                if u.path == '/api/queue':
+                    return self.send(200, s.queue)
+                if u.path.startswith('/api/example/'):
+                    k = u.path.rsplit('/', 1)[1]
+                    demo = FILES[k][1] if k in FILES else BATCH[k][0] if k in BATCH else None
+                    if not demo:
+                        return self.send(404, {'error': 'нет такого примера'})
+                    ct = 'application/json; charset=utf-8' if demo.endswith('.json') else 'text/csv; charset=utf-8'
+                    return self.send(200, open(os.path.join(OPEN, demo), 'rb').read(), ct, filename=demo)
+                if u.path.startswith('/api/file/'):
+                    k = u.path.rsplit('/', 1)[1]
+                    if k not in FILES:
+                        return self.send(404, {'error': 'нет такого файла'})
+                    ct = 'application/json; charset=utf-8' if k == 'kb' else 'text/csv; charset=utf-8'
+                    return self.send(200, open(SP(k), 'rb').read(), ct, filename=FILES[k][0])
+                if u.path.startswith('/api/batch/'):
+                    f = u.path.rsplit('/', 1)[1]
+                    if f not in ('answers.csv', 'verdicts.csv') or not os.path.exists(os.path.join(STATE, 'batch', f)):
+                        return self.send(404, {'error': 'файл ещё не готов — загрузите вопросы или диалоги'})
+                    return self.send(200, open(os.path.join(STATE, 'batch', f), 'rb').read(), 'text/csv; charset=utf-8', filename=f)
                 if u.path == '/api/managers':
                     return self.send(200, manager_stats(s.apps))
                 if u.path == '/api/sale_cards':
@@ -520,6 +778,8 @@ class H(BaseHTTPRequestHandler):
         n = int(self.headers.get('Content-Length') or 0)
         body = json.loads(self.rfile.read(n) or b'{}')
         s = self.store
+        if s is None:
+            return self.send(503, {'error': 'Готовлю данные и раскрой — подождите несколько секунд.'})
         try:
             with LOCK:
                 if u.path == '/api/compare':
@@ -529,7 +789,13 @@ class H(BaseHTTPRequestHandler):
                 if u.path == '/api/quick/confirm':
                     return self.send(200, s.quick_confirm(body))
                 if u.path == '/api/ask':
-                    return self.send(200, s.ask(body.get('q')))
+                    return self.send(200, s.ask(body.get('q'), body.get('order'), body.get('part')))
+                if u.path == '/api/queue/done':
+                    return self.send(200, s.queue_done(body['id']))
+                if u.path == '/api/upload_files':
+                    return self.send(200, s.upload_files(body.get('files') or []))
+                if u.path == '/api/restore':
+                    return self.send(200, s.restore(body.get('id')))
                 if u.path == '/api/reserve':
                     return self.send(200, s.reserve(body['part'], body['remnant'], body.get('plan_csv')))
                 if u.path == '/api/use':
@@ -542,30 +808,103 @@ class H(BaseHTTPRequestHandler):
                 if u.path == '/api/upload':
                     return self.send(200, s.upload(body['kind'], body['content']))
                 if u.path == '/api/reset':
-                    H.store = Store(iters=s.iters, reset=True)
+                    s.reset_demo()
                     return self.send(200, {'ok': True})
             self.send(404, {'error': 'not found'})
         except Exception as e:
             self.send(400, {'error': str(e)})
 
 
+def _ping(port):
+    """Ответ KSM на порту: dict(app, state, ready) или None (порт свободен или там другая программа)."""
+    import urllib.request
+    try:
+        with urllib.request.urlopen(f'http://127.0.0.1:{port}/api/ping', timeout=1.5) as r:
+            j = json.loads(r.read().decode())
+            return j if j.get('app') == 'ksm' else None
+    except Exception:
+        return None
+
+
+def _open_browser(url):
+    import webbrowser
+    try:
+        webbrowser.open(url)
+    except Exception:
+        pass
+
+
 def main():
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description='KSM: рабочее место менеджера. Данные хранятся в data/state.')
     ap.add_argument('--port', type=int, default=8000)
-    ap.add_argument('--reset', action='store_true', help='вернуть склад, заказы и резервы к открытому набору')
+    ap.add_argument('--reset', action='store_true',
+                    help='заменить рабочие данные демоданными кейса (текущие сначала копируются в data/state/backups)')
     ap.add_argument('--iters', type=int, default=ITERS)
+    ap.add_argument('--open', action='store_true', help='открыть браузер, когда приложение готово')
     a = ap.parse_args()
-    H.store = Store(iters=a.iters, reset=a.reset)
-    st = H.store
-    print(f"Базовый план: покрытие {st.check['coverage']:.2%}, ошибок {st.check['errors']}, пропусков {st.check['missing']} ({st.check['csv']})")
+    os.makedirs(STATE, exist_ok=True)
+    me = os.path.realpath(STATE)
+    lock = os.path.join(STATE, 'server.json')
+    # 1. Уже запущено с этим хранилищем? Тогда не запускаем второй экземпляр поверх тех же файлов.
+    try:
+        prev = json.load(open(lock, encoding='utf8'))
+        info = _ping(prev.get('port'))
+        if info and os.path.realpath(info['state']) == me:
+            url = f"http://localhost:{prev['port']}"
+            print(f'KSM уже запущен: {url}. Второй экземпляр не нужен — открываю браузер.' if info['ready']
+                  else f'KSM уже запускается ({url}) — подождите, браузер откроется сам.', flush=True)
+            if a.open and info['ready']:
+                _open_browser(url)
+            return
+    except (OSError, ValueError, TypeError):
+        pass
+    # 2. Свободный порт: запрошенный или следующие 20
+    srv, port = None, None
+    for p in range(a.port, a.port + 21):
+        info = _ping(p)
+        if info and os.path.realpath(info['state']) == me:
+            print(f'KSM уже запущен: http://localhost:{p}', flush=True)
+            if a.open:
+                _open_browser(f'http://localhost:{p}')
+            return
+        try:
+            srv = ThreadingHTTPServer(('127.0.0.1', p), H)
+            port = p
+            break
+        except OSError:
+            if p == a.port:
+                print(f'Порт {p} занят другой программой — пробую следующий.', flush=True)
+    if not srv:
+        print(f'Не удалось открыть порт {a.port}–{a.port + 20}: все заняты. Закройте лишние программы или запустите '
+              f'с другим портом: python3 code/app.py --port 9000', flush=True)
+        sys.exit(2)
+    json.dump(dict(port=port, pid=os.getpid()), open(lock, 'w'))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f'http://localhost:{port}'
+    print(f'KSM запускается на {url}. Данные: {me}', flush=True)
+    print('Готовлю данные и раскрой — при первом запуске около 30–60 секунд…', flush=True)
+    st = Store(iters=a.iters, reset=a.reset)
+    print(f"Базовый план: покрытие {st.check['coverage']:.2%}, ошибок {st.check['errors']}, пропусков {st.check['missing']}", flush=True)
     dm = st.demo
     if dm:
         print(f"Готовлю демо-сравнение {dm['part']}: {dm['A']} против {dm['B']}…", flush=True)
         st.compare(dm['part'], dm['A'], dm['B'], seed=dm.get('seed', 1))
-    else:
-        print('Демо-случай O020/P0052 в текущих данных отсутствует — экран откроет первый заказ.', flush=True)
-    print(f'Откройте http://localhost:{a.port}', flush=True)
-    ThreadingHTTPServer(('127.0.0.1', a.port), H).serve_forever()
+    H.store = st
+    print(f'Готово. Откройте {url} — окно браузера можно закрывать и открывать снова.', flush=True)
+    print('Чтобы остановить KSM, закройте это окно (или нажмите Ctrl+C).', flush=True)
+    if a.open:
+        _open_browser(url)
+    try:
+        while True:
+            time.sleep(3600)
+    except KeyboardInterrupt:
+        print('KSM остановлен. Данные сохранены.', flush=True)
+    finally:
+        try:
+            if json.load(open(lock, encoding='utf8')).get('pid') == os.getpid():
+                os.remove(lock)
+        except (OSError, ValueError):
+            pass
 
 
 if __name__ == '__main__':

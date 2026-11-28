@@ -33,7 +33,7 @@ function priceBlock(f) {
       <dt>Позиция каталога</dt><dd>«${esc(q.item.название)}» <code>${q.item.id}</code></dd>
       <dt>Тариф</dt><dd>${fmt(q.tariff)}${NBSP}₸ за м²${q.item.цена_листа_тг ? ` (цена целого листа ${fmt(q.item.цена_листа_тг)}${NBSP}₸ здесь не применяется)` : ''}</dd>
       <dt>Формула</dt><dd>${f.size[0]}${NBSP}×${NBSP}${f.size[1]}${NBSP}мм = ${fm2(q.area_m2)}${NBSP}м² × ${fmt(q.tariff)}${NBSP}₸ = <b>${fmt(q.price)}${NBSP}₸</b></dd>
-      <dt>Источник</dt><dd>ksm_knowledge_base.json, прайс KSM от 27.10.2026. Окончательную цену подтверждает менеджер.</dd></dl>`
+      <dt>Источник</dt><dd>${esc(q.source_file || 'ksm_knowledge_base.json')}: ${esc(q.source || '')}. Окончательную цену подтверждает менеджер.</dd></dl>`
     : `<p>${esc(q.note)}</p><p class="cap">${esc(q.rule)}</p>`;
   return `<details class="quote" id="priceDetails"><summary><span class="q-label">Цена для клиента<small>предварительно, по каталогу KSM</small></span> ${value} <span class="how">Как посчитано</span></summary>
     <div class="calc">${client}
@@ -101,7 +101,7 @@ export function renderAfter() {
     <div class="btn-row"><button class="btn-2" id="copyBtn">Скопировать ответ</button><span class="cap" id="copyMsg" role="status"></span></div></div>
   <div class="after-step"><h2><span class="step-n" aria-hidden="true">3</span>Напоминание</h2>${c
     ? `<p>Напишите клиенту <b>${c.client}</b> (${esc(c.type)}, ведёт ${c.manager}): ${offer}</p>
-    <p class="cap">Почему он: последняя заявка ${c.app} в группе «${esc(r.group)}», как и деталь ${f.part}; модель оценивает возврат в течение 60 дней в ${Math.round(c.score * 100)}${NBSP}%. Главное: ${c.reasons.map(esc).join(', ')}.</p>`
+    <p class="cap">Почему он: последняя заявка ${c.app} в группе «${esc(r.group)}», как и деталь ${f.part}; модель оценивает возврат в течение 60 дней в ${Math.round(c.score * 100)}${NBSP}% (обучена на: ${esc(r.model_source || 'открытый набор кейса')}). Главное: ${c.reasons.map(esc).join(', ')}.</p>`
     : '<p class="muted">В истории заявок нет клиентов этой группы товаров.</p>'}</div>`;
   const un2 = $('#unBtn2');
   if (un2) un2.onclick = async () => { un2.disabled = true; await api.unreserve(st.focus); await reload(); focusOn('#pickBtn'); };

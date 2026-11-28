@@ -8,12 +8,14 @@ import { initTools } from './tools.js';
 import { initOrderPicker } from './order-picker.js';
 import { renderHome, resetHome } from './home.js';
 import { clearLife } from './life.js';
+import { loadData, initData, loadQueue, refreshQueueCount, msg } from './data.js';
 
 const qs = new URLSearchParams(location.search);
 let orderRequest = 0;
 const LIMIT = qs.get('limit'); // проверка состояния «сравнить не удалось»: ?limit=0.0001 (секунды на план)
 
 Object.assign(ui, {
+  refreshQueue: refreshQueueCount,
   openOrder, renderOrder, renderChoice, renderAction, renderAfter,
   runCompare: (part, A, B, seed) => runCompare(part, A, B, seed, LIMIT),
   refreshPlanState() {
@@ -22,7 +24,7 @@ Object.assign(ui, {
   },
 });
 
-const TABS = ['home', 'order', 'managers', 'stock'];
+const TABS = ['home', 'order', 'queue', 'managers', 'stock'];
 // ?life=1 — сразу раскрыть «Вторую жизнь остатка» у детали из ссылки
 st.lifeOpen = qs.get('life') === '1';
 st.lifeScroll = st.lifeOpen;
@@ -32,6 +34,7 @@ async function init() {
   ui.refreshPlanState();
   $('#nmat').innerHTML = st.S.materials.map(m => `<option>${m}</option>`).join('');
   initTools();
+  refreshQueueCount();
   resetHome();
   clearLife();
   // Прямые ссылки ?order=…&part=… открывают деталь сразу; без параметров — главная.
@@ -130,9 +133,10 @@ function showTab(t) {
   TABS.forEach(x => ($('#t-' + x).hidden = x !== t));
   if (t === 'home') { renderHome(); document.title = 'KSM — остатки стекла'; }
   else if (t === 'order' && st.card) document.title = `Заказ ${st.card.order} — KSM`;
-  else if (t !== 'order') document.title = t === 'managers' ? 'Менеджеры — KSM' : 'Склад — KSM';
+  else if (t !== 'order') document.title = ({ managers: 'Менеджеры', stock: 'Склад и данные', queue: 'Вопросы' })[t] + ' — KSM';
   if (t === 'managers') loadManagers();
-  if (t === 'stock') loadStock();
+  if (t === 'stock') { loadStock(); loadData(); }
+  if (t === 'queue') loadQueue();
 }
 
 document.querySelectorAll('.top nav button').forEach(b => (b.onclick = () => {
@@ -157,7 +161,9 @@ $('#skipLink').onclick = ev => {
 };
 
 async function loadManagers() {
-  const m = await api.managers(), p = x => pct(x, 1);
+  const [m, d] = [await api.managers(), await api.data()], p = x => pct(x, 1);
+  const apps = d.kinds.find(k => k.kind === 'applications');
+  $('#mgrSub').textContent = `Показатели M1–M5 по файлу заявок: ${apps.source} (${apps.rows} заявок).`;
   $('#mgr').innerHTML = `<table><thead><tr><th scope="col">Менеджер</th><th scope="col">Заявок</th><th scope="col">Время ответа, мин</th><th scope="col">Конверсия</th><th scope="col">Вернувшиеся за 60 дней</th><th scope="col">Повторные</th><th scope="col">Средний чек (продажи)</th><th scope="col">Средняя сумма заявки</th><th scope="col">Жалобы</th><th scope="col">Скидки</th></tr></thead><tbody>${m.map(r =>
     `<tr><th scope="row">${r.manager}</th><td>${r.заявок}</td><td>${fm2(r.среднее_время_ответа_мин, 1)}</td><td>${p(r.конверсия)}</td><td>${r.доля_вернувшихся_60д != null ? p(r.доля_вернувшихся_60д) : '—'}</td><td>${p(r.доля_повторных)}</td><td>${fmt(r.средний_чек_продажи)}${NBSP}₸</td><td>${fmt(r.средняя_сумма_заявки)}${NBSP}₸</td><td>${p(r.доля_жалоб)}</td><td>${p(r.доля_со_скидкой)}</td></tr>`).join('')}</tbody></table>`;
 }
@@ -168,13 +174,6 @@ async function loadStock() {
     `<tr><th scope="row">${x.remnant_id}</th><td>${esc(x.title.replace('Остаток: ', ''))}</td><td>${fmt(x.price_tg)}${NBSP}₸</td><td>${esc(x.description)}${x.top3_buyers ? '' : '<br><span class="cap">Покупатели не указаны: добавьте buyers_top50.csv в корень проекта.</span>'}</td></tr>`).join('')}</tbody></table>`;
 }
 
-// Сообщение под формой: kind = busy | ok | err (цвет и иконка — в CSS)
-function msg(sel, text, kind) {
-  const el = $(sel);
-  el.textContent = text;
-  el.dataset.kind = kind || '';
-}
-
 $('#addBtn').onclick = async () => {
   msg('#addMsg', 'Добавляю и пересчитываю раскрой…', 'busy');
   try {
@@ -183,20 +182,7 @@ $('#addBtn').onclick = async () => {
     st.S = await api.getState(); ui.refreshPlanState(); loadStock();
   } catch (e) { msg('#addMsg', `Не удалось добавить: ${e.message}`, 'err'); }
 };
-$('#upBtn').onclick = async () => {
-  const f = $('#upFile').files[0];
-  if (!f) { msg('#upMsg', 'Выберите CSV-файл.', 'err'); return; }
-  msg('#upMsg', 'Загружаю и пересчитываю…', 'busy');
-  try { const r = await api.upload($('#upKind').value, await f.text()); msg('#upMsg', `Загружено строк: ${r.rows}. Раскрой пересчитан.` + (r.dropped_reservations.length ? ` Сняты резервы деталей, которых нет в новом файле: ${r.dropped_reservations.join(', ')}.` : ''), 'ok'); init(); }
-  catch (e) { msg('#upMsg', `Файл не принят: ${e.message}`, 'err'); }
-};
-$('#resetBtn').onclick = async () => {
-  if (!confirm('Вернуть склад, заказы и резервы к открытому набору? Ваши изменения пропадут.')) return;
-  msg('#upMsg', 'Возвращаю открытый набор…', 'busy');
-  await api.reset();
-  msg('#upMsg', 'Открытый набор восстановлен.', 'ok');
-  init();
-};
+initData(async () => { resetHome(); clearLife(); st.card = null; await init(); });
 
 let rt;
 addEventListener('resize', () => {

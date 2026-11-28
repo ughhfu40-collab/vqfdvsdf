@@ -48,15 +48,26 @@ def is_code(w):
 
 
 class Catalog:
-    def __init__(self, path):
-        kb = json.load(open(path, encoding='utf8'))
+    def __init__(self, path_or_kb, label=None):
+        kb = path_or_kb if isinstance(path_or_kb, dict) else json.load(open(path_or_kb, encoding='utf8'))
         self.items = kb['товары']
-        self.rules = {r['id']: r['правило'] for r in kb['правила']}
+        self.rules = {str(r.get('id') or i): r['правило'] for i, r in enumerate(kb['правила'], start=1)}
+        # Откуда цены: поле «источник» базы и имя загруженного файла — показываются в «Как посчитано»
+        self.source = (kb.get('источник') or 'база знаний KSM').strip()
+        self.label = label or 'ksm_knowledge_base.json'
         self.by_name = {norm(i['название']).strip(): i for i in self.items}
         for i in self.items:
             toks = [stem(w) for w in tokens(i['название'])]
             i['_tok'] = [w for w in toks if not is_code(w)]
             i['_code'] = [w for w in toks if is_code(w)]
+
+    def rule(self, *keys):
+        """Текст правила активной базы, где есть все слова keys (по смыслу, не по id: в новой базе id другие)."""
+        for t in self.rules.values():
+            low = t.lower().replace('ё', 'е')
+            if all(k in low for k in keys):
+                return t
+        return None
 
     # ------------------------------------------------------------ поиск товара
     def _score(self, text):
@@ -120,11 +131,13 @@ class Catalog:
         """Предварительная цена детали по размерам. Возвращает dict для показа «откуда цена»."""
         item, st, note = (self.by_material_name if lookup == 'material' else self.find)(item_text)
         res = dict(query=item_text, w=w_mm, h=h_mm, status='manager', item=None, unit=UNIT_M2, tariff=None,
-                   area_m2=round(w_mm * h_mm / 1e6, 4), price=None, note=note, rule=self.rules['r3'])
+                   area_m2=round(w_mm * h_mm / 1e6, 4), price=None, note=note,
+                   rule=self.rule('цен', 'менеджер') or 'Если позиции или цены в базе нет, ответ даёт менеджер.',
+                   source=self.source, source_file=self.label)
         if st != 'ok':
             res['note'] = ('товар неоднозначен: ' if st == 'ambiguous' else '') + note + ' → уточнит менеджер'
             if 'зеркал' in norm(item_text):
-                res['rule'] = self.rules['r5']
+                res['rule'] = self.rule('зеркал', 'лист') or res['rule']
             return res
         res['item'] = {'id': item['id'], 'название': item['название'], 'вид': item['вид'],
                        'цена_за_м2_тг': item.get('цена_за_м2_тг'), 'цена_листа_тг': item.get('цена_листа_тг')}

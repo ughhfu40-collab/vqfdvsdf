@@ -65,28 +65,65 @@ def _partial(cat, q, item):
     return any(sc[3] is item and sc[0] < 1.0 for sc in cat._score(q))
 
 
+HANDOFF = (MANAGER, 'Передам ваш запрос менеджеру.')
+
+
+def answer_full(cat: Catalog, q: str) -> dict:
+    """Ответ и признак «передать менеджеру» (handoff): база не отвечает, запрос неоднозначен или нужен менеджер."""
+    text = answer(cat, q)
+    return dict(text=text, handoff=any(h in text for h in HANDOFF))
+
+
+def _edge_rates(rule_text):
+    """Тарифы кромки из текста правила активной базы: «4 мм — 300 ₸ за метр, 6 мм — 400 ₸» → {4: 300, 6: 400}."""
+    out = {}
+    for t, p in re.findall(r'(\d{1,2})\s*мм\s*[—–-]\s*(\d[\d\s\u00a0]*)\s*(?:₸|тг)', rule_text or ''):
+        out[int(t)] = int(re.sub(r'\D', '', p))
+    return out
+
+
+def _ab_rule(cat):
+    """Правило о моделях зеркал AB из активной базы: диапазон моделей и модели, которых нет в каталоге."""
+    t = cat.rule('ab')
+    if not t:
+        return None
+    rng = re.search(r'AB\s*(\d{3,4})\s*[–—-]\s*AB\s*(\d{3,4})', t, re.I)
+    absent = set(re.findall(r'[Мм]одел\w*\s+AB\s*(\d{3,4})\s+в\s+каталоге\s+нет', t))
+    return dict(text=t, lo=int(rng.group(1)) if rng else None, hi=int(rng.group(2)) if rng else None, absent=absent)
+
+
 def answer(cat: Catalog, q: str) -> str:
     n = norm(q)
     has = lambda *ws: any(w in n for w in ws)
-    # --- правила, которые не зависят от товара
+    hello = 'Здравствуйте! '
+    # --- правила из активной базы знаний (поиск по смыслу правила, не по id): нет правила — к менеджеру
     if has('установ', 'монтаж', 'приедет', 'приедете', 'смонтир', 'выезд'):
-        return 'Здравствуйте! Монтаж компания не выполняет: продаём стекло, зеркала, фурнитуру и профили. Детали подскажет менеджер.'
+        r = cat.rule('монтаж')
+        return hello + (f'{r} Детали подскажет менеджер.' if r else 'В базе нет сведений о монтаже. ' + MANAGER)
     if has('скидк', 'акци', 'промокод', 'дешевле'):
-        return 'Здравствуйте! Скидки и акции я не обещаю: условия называет только менеджер. Передам ваш запрос менеджеру.'
+        r = cat.rule('скид')
+        return hello + (f'{r} Передам ваш запрос менеджеру.' if r else 'Условия скидок в базе не указаны. ' + MANAGER)
     if has('оплат', 'kaspi', 'каспи', 'картой', 'доставк', 'рассрочк'):
-        return 'Здравствуйте! Оплата на сайте не принимается: оплату, Kaspi и доставку согласует менеджер.'
+        r = cat.rule('оплат') or cat.rule('доставк')
+        return hello + (f'{r} Передам ваш запрос менеджеру.' if r else 'Об оплате и доставке в базе сведений нет. ' + MANAGER)
     if has('фацет', 'пескостру', 'гравир', 'фотопечат', 'срок', 'когда будет', 'в наличии', 'наличи'):
-        return 'Здравствуйте! В базе нет цены или сведений по этому вопросу. ' + MANAGER
+        return hello + 'В базе нет цены или сведений по этому вопросу. ' + MANAGER
     m = re.search(r'\bab\s*(\d{3,4})\b', n)
     if m:
-        if m.group(1) == '1012':  # правило r6 базы знаний
-            return 'Здравствуйте! Модели AB1012 в нашем каталоге нет. ' + MANAGER
-        return 'Здравствуйте! Цены моделей зеркал AB в базе не указаны, стоимость рассчитывает менеджер. ' + MANAGER
+        ab = _ab_rule(cat)
+        code = m.group(1)
+        if ab and code in ab['absent']:
+            return hello + f'Модели AB{code} в нашем каталоге нет. ' + MANAGER
+        if ab and ab['lo'] and ab['lo'] <= int(code) <= ab['hi']:
+            return hello + 'Цены моделей зеркал AB в базе не указаны, стоимость рассчитывает менеджер. ' + MANAGER
+        return hello + f'Модели AB{code} в нашей базе нет. ' + MANAGER
     if has('кромк'):
-        rate = 300 if re.search(r'\b4\s*мм', n) else 400 if re.search(r'\b6\s*мм', n) else None
+        rates = _edge_rates(cat.rule('кромк'))
+        tm = re.search(r'\b(\d{1,2})\s*мм', n)
+        rate = rates.get(int(tm.group(1))) if tm else None
         if rate is None:
-            return 'Здравствуйте! Для этой толщины цену кромки называет менеджер. ' + MANAGER
-        s = f"Здравствуйте! Евро-кромка для стекла и зеркала {4 if rate == 300 else 6} мм: {fmt(rate)} ₸ за метр."
+            return hello + 'Для этой толщины цену кромки называет менеджер. ' + MANAGER
+        s = f"{hello}Евро-кромка для стекла и зеркала {tm.group(1)} мм: {fmt(rate)} ₸ за метр."
         L = _meters(q)
         if L:
             s += f' {fmt_num(L).replace(",00", "")} м × {fmt(rate)} ₸ = {fmt(L * rate)} ₸. Окончательную цену подтвердит менеджер.'

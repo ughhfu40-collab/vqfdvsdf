@@ -13,6 +13,7 @@
   <nav aria-label="Разделы">
     <button data-t="home" aria-current="page">Главная</button>
     <button data-t="order">Заказ</button>
+    <button data-t="queue">Вопросы<span class="badge" id="qCount" hidden></span></button>
     <button data-t="managers">Менеджеры</button>
     <button data-t="stock">Склад</button>
   </nav>
@@ -138,27 +139,43 @@
 <section id="t-managers" class="page" hidden aria-labelledby="mgrTitle">
   <header class="page-head">
     <h1 id="mgrTitle">Проверка менеджеров</h1>
-    <p class="sub">Показатели M1–M5 по файлу заявок applications_open.csv.</p>
+    <p class="sub" id="mgrSub">Показатели M1–M5 по файлу заявок.</p>
   </header>
   <div class="table-wrap" id="mgr" tabindex="0" role="region" aria-label="Таблица показателей менеджеров"></div>
   <p class="fine">Конверсия — доля заявок, закончившихся продажей. Средний чек — средняя сумма проданных заявок. Повторные — заявки клиентов, у которых уже были заявки. Вернувшиеся — клиент оставил новую заявку в течение 60 дней.</p>
 </section>
 
+<section id="t-queue" class="page" hidden aria-labelledby="queueTitle">
+  <header class="page-head">
+    <h1 id="queueTitle">Вопросы для менеджера</h1>
+    <p class="sub">Вопросы клиентов, на которые в базе знаний нет ответа или нужен менеджер. Очередь хранится на этом компьютере и не теряется при перезапуске.</p>
+  </header>
+  <div id="queueList"></div>
+</section>
+
 <section id="t-stock" class="page" hidden aria-labelledby="stockTitle">
   <header class="page-head">
-    <h1 id="stockTitle">Склад</h1>
+    <h1 id="stockTitle">Склад и данные</h1>
     <p class="sub" id="planState"></p>
   </header>
-  <section class="block" aria-labelledby="upTitle">
-    <h2 id="upTitle">Загрузить свои файлы</h2>
-    <p class="sub">CSV склада или заказов в формате кейса. Файл проверяется до записи: при ошибке прежние данные остаются.</p>
+  <section class="block" aria-labelledby="dataTitle">
+    <h2 id="dataTitle">Данные</h2>
+    <p class="sub">Файлы в форматах кейса. Тип файла определяется по первой строке. Связанные файлы — например, новый materials.csv и склад с новым материалом — выберите вместе. Перед каждой заменой делается резервная копия; новый раскрой принимается, только если проходит validate.py.</p>
+    <div class="table-wrap" id="dataTable" tabindex="0" role="region" aria-label="Текущие данные"></div>
     <div class="form-row">
-      <label>Что загружаем<select id="upKind"><option value="stock">Склад (stock*.csv)</option><option value="orders">Заказы (orders*.csv)</option></select></label>
-      <label>Файл CSV<input type="file" id="upFile" accept=".csv"></label>
-      <button class="btn" id="upBtn">Загрузить и пересчитать</button>
+      <label class="grow">Файлы CSV или JSON<input type="file" id="upFiles" accept=".csv,.json" multiple></label>
+      <button class="btn" id="upBtn">Проверить и загрузить</button>
     </div>
     <p id="upMsg" class="msg" role="status"></p>
-    <p class="fine">Пересчёт раскроя — около 20 секунд. <a href="/api/solution.csv">Скачать текущий solution.csv</a> · <button class="linkbtn" id="resetBtn">Вернуть открытый набор</button></p>
+    <div id="upResult"></div>
+    <details class="more" id="dataMore"><summary>Резервные копии и демоданные</summary>
+      <div id="backupList" class="backup-list"></div>
+      <div class="btn-row">
+        <button class="btn-2" id="restoreBtn">Вернуть последнюю резервную копию</button>
+        <button class="btn-2 danger" id="resetBtn">Заменить рабочие данные демоданными кейса…</button>
+      </div>
+      <p class="fine">Где лежат файлы: <code id="stateDir"></code>. Скачать текущие: <a href="/api/file/stock">склад</a> · <a href="/api/file/orders">заказы</a> · <a href="/api/file/materials">материалы</a> · <a href="/api/file/kb">база знаний</a> · <a href="/api/file/applications">заявки</a> · <a href="/api/solution.csv">solution.csv</a>.</p>
+    </details>
   </section>
   <section class="block" aria-labelledby="addTitle">
     <h2 id="addTitle">Добавить остаток после обмера</h2>
