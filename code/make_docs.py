@@ -14,7 +14,7 @@ sys.path.insert(0, HERE)
 from engine import Data, solve, Packer
 from app import Store
 from export import sale_cards, load_buyers
-from crm import rd, ReturnModel
+from crm import rd, ReturnModel, rule_pick
 from pricing import Catalog
 from assistant import answer
 
@@ -106,7 +106,7 @@ th{{color:#4a505b;font-weight:600}} td.n{{text-align:right;font-variant-numeric:
 </div><div>
 <h2>4. Затраты</h2>
 <table><tr><td><span class="tag">факт</span> Лицензии, облако, LLM-API, GPU</td><td class="n">0 ₸/мес</td></tr>
-<tr><td><span class="tag">факт</span> Требования: Python 3.10+, браузер, обычный офисный ПК</td><td class="n">0 ₸</td></tr>
+<tr><td><span class="tag">факт</span> Требования: Python 3.9+, браузер, обычный офисный ПК</td><td class="n">0 ₸</td></tr>
 <tr><td><span class="tag sc">сценарий</span> Настройка и доработка под данные KSM: {A["impl_hours"]} ч × {money(A["rate"])}/ч</td><td class="n">{money(A["impl_hours"] * A["rate"])}</td></tr>
 <tr><td><span class="tag sc">сценарий</span> Первичный обмер склада: {len(d.S)} остатков × {A["inv_min"]} мин × {money(A["staff_rate"])}/ч</td><td class="n">{money(len(d.S) * A["inv_min"] / 60 * A["staff_rate"])}</td></tr>
 <tr><td><span class="tag sc">сценарий</span> Обслуживание: внутренний ПК, обновления командой</td><td class="n">{money(A["support_month"])}/мес</td></tr>
@@ -178,15 +178,39 @@ qs = [('Q03 (открытые вопросы, тип compute)', 'Нужно ст
 ex_ans = ''.join(f'<tr><td>{E(a)}</td><td>{E(q)}</td><td>{E(answer(cat, q))}</td><td class="note">{E(w)}</td></tr>' for a, q, w in qs)
 
 apps_all = rd(f'{OPEN}/applications_open.csv')
-apps_all.sort(key=lambda r: (int(r['день_года']), r['app_id']))
-train, test = apps_all[:440], apps_all[440:]
-model = ReturnModel().fit(train)
-top = model.pick(test, 25)
-prec = sum(a['вернулся_за_60_дней'] == '1' for a in top) / 25
-base = sum(a['вернулся_за_60_дней'] == '1' for a in test) / len(test)
+apps_all.sort(key=lambda r: int(r['день_года']))  # устойчиво: равные дни — в порядке файла
+y = lambda r: r['вернулся_за_60_дней'] == '1'
+# Хронологическая проверка: тест — окно заявок, обучение — только заявки, чей исход за 60 дней уже известен к началу окна.
+windows = []
+for test_n in (260, 200, 150):
+    for off in (0, 50, 100):
+        end = len(apps_all) - off
+        test = apps_all[end - test_n:end]
+        t0 = int(test[0]['день_года'])
+        train = [r for r in apps_all if int(r['день_года']) + 60 <= t0]
+        if len(train) < 100:
+            continue
+        pm = sum(map(y, ReturnModel().fit(train).pick(test, 25))) / 25
+        pr = sum(map(y, rule_pick(test, 25))) / 25
+        windows.append((test_n, off, len(train), sum(map(y, test)) / len(test), pm, pr))
+mean_m = sum(w[4] for w in windows) / len(windows)
+mean_r = sum(w[5] for w in windows) / len(windows)
+worst = min(windows, key=lambda w: w[4] - w[5])
+test = apps_all[-260:]
+top = rule_pick(test, 25)
+prec = sum(map(y, top)) / 25
+base = sum(map(y, test)) / len(test)
+
+
+def rule_reason(a):
+    parts = [f"{a['прошлых_заявок']} прошлых заявок", 'жалоб не было' if a['жалоба'] == '0' else 'была жалоба',
+             f"менеджер {a['manager']}", f"{a['дней_с_последнего_контакта']} дн. с последнего контакта"]
+    return ', '.join(parts)
+
+
 ex_rem = ''.join(f'<tr><td>{a["app_id"]}</td><td>{a["client_id"]}, {E(a["тип_клиента"])}, {a["manager"]}, «{E(a["группа_товара"])}»</td>'
-                 f'<td class="n">{num(model.score(a), 2)}</td><td>{E("; ".join(model.reasons(a)))}</td>'
-                 f'<td>{"вернулся" if a["вернулся_за_60_дней"] == "1" else "не вернулся"}</td></tr>' for a in top[:3])
+                 f'<td>{E(rule_reason(a))}</td>'
+                 f'<td>{"вернулся" if y(a) else "не вернулся"}</td></tr>' for a in top[:3])
 
 EXAMPLES = f'''<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>KSM — примеры</title><style>
 @page{{size:A4;margin:12mm}} body{{font:10px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#15171c;margin:0}}
@@ -206,9 +230,10 @@ td,th{{padding:3px 5px;border-bottom:1px solid #e3e5ea;text-align:left;vertical-
 <table><tr><th>Пример</th><th>Вопрос клиента</th><th>Ответ инструмента</th><th>Почему так</th></tr>{ex_ans}</table>
 <p class="note">На 18 открытых вопросах selfcheck.py: 36 из 36 баллов, 0 выдумок. Правила писались по этим вопросам, на закрытом наборе ждём меньше.</p>
 <h2>3. Напоминания: кому позвонить и почему</h2>
-<p class="note">Честная проверка: модель обучена на первых 440 заявках по дню года и выбирает 25 из следующих 260, метку «вернулся» видим только для оценки. Точность 25 выбранных — {num(prec, 2)}, доля вернувшихся среди всех 260 — {num(base, 2)}. Первые три выбора:</p>
-<table><tr><th>Заявка</th><th>Клиент</th><th class="n">Оценка</th><th>Главные причины (вклад в модель)</th><th>Факт по метке</th></tr>{ex_rem}</table>
-<p class="note">Причины — признаки с наибольшим положительным вкладом в логистической регрессии (crm.py). Личных данных нет: в наборе только условные client_id.</p>
+<p class="note">Как выбирали метод. Хронологическая проверка на {len(windows)} окнах (тест — 150–260 последних заявок со сдвигом; обучение — только заявки, чей исход за 60 дней известен к началу окна). Точность 25 выбранных в среднем: логистическая регрессия {num(mean_m, 3)}, правило организаторов {num(mean_r, 3)}; в худшем окне модель {num(worst[4], 2)} против {num(worst[5], 2)}. Балл за напоминания не растёт выше эталона (правила), а падение ниже стоит баллов, поэтому picks.csv строится правилом: больше прошлых заявок, без жалобы, менеджер не M4, недавний контакт; равные — в порядке файла.</p>
+<p class="note">Последние 260 открытых заявок: точность 25 выбранных — {num(prec, 2)}, доля вернувшихся среди всех 260 — {num(base, 2)}. Первые три выбора:</p>
+<table><tr><th>Заявка</th><th>Клиент</th><th>Почему в списке (правило)</th><th>Факт по метке</th></tr>{ex_rem}</table>
+<p class="note">Метка «вернулся» используется только для оценки. На экране заказа напоминание дополнительно объясняет выбор признаками модели (crm.py). Личных данных нет: в наборе только условные client_id.</p>
 </body></html>'''
 
 os.makedirs(os.path.join(ROOT, 'docs'), exist_ok=True)

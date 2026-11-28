@@ -20,15 +20,15 @@ th{color:#4a505b;font-weight:600} td.n{text-align:right;font-variant-numeric:tab
 <p><span class="tag">факт</span> В раскрой не вошли 57 остатков. Пять самых ценных выставлены карточками по 50 % цены нового куска: <b>32 703 ₸</b> возможной выручки.</p>
 <p class="note">Карточки строятся только из остатков, не задействованных в итоговом solution.csv, и без резервов — один остаток не считается одновременно проданным и использованным. В окупаемость не включаем: продажа не гарантирована.</p>
 <h2>3. Время</h2>
-<table><tr><td><span class="tag">факт</span> Полный раскрой склада и заказов (20 000 итераций)</td><td class="n">19 с</td></tr>
-<tr><td><span class="tag">факт</span> «Цена выбора»: два плана + две проверки validate.py</td><td class="n">1,4 с</td></tr>
-<tr><td><span class="tag">факт</span> Подбор остатка под новую деталь, среднее по 20</td><td class="n">2 мс</td></tr>
-<tr><td><span class="tag">факт</span> Ответ ассистента по каталогу</td><td class="n">0,2 мс</td></tr>
+<table><tr><td><span class="tag">факт</span> Полный раскрой склада и заказов (20 000 итераций)</td><td class="n">38 с</td></tr>
+<tr><td><span class="tag">факт</span> «Цена выбора»: два плана + две проверки validate.py</td><td class="n">2,6 с</td></tr>
+<tr><td><span class="tag">факт</span> Подбор остатка под новую деталь, среднее по 20</td><td class="n">4 мс</td></tr>
+<tr><td><span class="tag">факт</span> Ответ ассистента по каталогу</td><td class="n">0,8 мс</td></tr>
 <tr><td><span class="tag sc">сценарий</span> Ручной поиск остатка на стеллажах 5 мин против 1 мин с экраном, 298 деталей в месяц</td><td class="n"><b>≈ 20 ч/мес</b></td></tr></table>
 </div><div>
 <h2>4. Затраты</h2>
 <table><tr><td><span class="tag">факт</span> Лицензии, облако, LLM-API, GPU</td><td class="n">0 ₸/мес</td></tr>
-<tr><td><span class="tag">факт</span> Требования: Python 3.10+, браузер, обычный офисный ПК</td><td class="n">0 ₸</td></tr>
+<tr><td><span class="tag">факт</span> Требования: Python 3.9+, браузер, обычный офисный ПК</td><td class="n">0 ₸</td></tr>
 <tr><td><span class="tag sc">сценарий</span> Настройка и доработка под данные KSM: 40 ч × 5 000 ₸/ч</td><td class="n">200 000 ₸</td></tr>
 <tr><td><span class="tag sc">сценарий</span> Первичный обмер склада: 200 остатков × 2 мин × 2 500 ₸/ч</td><td class="n">16 667 ₸</td></tr>
 <tr><td><span class="tag sc">сценарий</span> Обслуживание: внутренний ПК, обновления командой</td><td class="n">0 ₸/мес</td></tr>
