@@ -12,8 +12,8 @@ done
 if [ -z "$PY" ]; then
   echo "Не найден Python 3.9 или новее."
   echo "Скачайте установщик: https://www.python.org/downloads/ (кнопка «Download Python»),"
-  echo "установите и снова откройте «Запустить KSM.command»."
-  osascript -e 'display dialog "Для KSM нужен Python 3.9 или новее.\n\nСейчас откроется python.org: скачайте установщик, установите и снова откройте «Запустить KSM.command»." buttons {"OK"} with icon caution with title "KSM"' >/dev/null 2>&1
+  echo "установите и снова откройте «KSM-start-macOS.command»."
+  osascript -e 'display dialog "Для KSM нужен Python 3.9 или новее.\n\nСейчас откроется python.org: скачайте установщик, установите и снова откройте «KSM-start-macOS.command»." buttons {"OK"} with icon caution with title "KSM"' >/dev/null 2>&1
   open "https://www.python.org/downloads/"
   read -n 1 -s -r -p "Нажмите любую клавишу, чтобы закрыть окно…"
   exit 1
