@@ -68,7 +68,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     rows, has_label, mine = recompute(a.csv)
     print(f'Файл: {a.csv} — {len(rows)} заявок, менеджеров {len(mine)}, колонка «{LABEL}»: '
-          + ('есть' if has_label else 'НЕТ — доля вернувшихся не считается (на экране должен быть «—» с пояснением)'))
+          + ('есть' if has_label else 'НЕТ — доля вернувшихся не считается (на экране «нет данных» с пояснением; организаторы это допускают)'))
     try:
         screen = {r['manager']: r for r in get(a.url + '/api/managers')}
         data = get(a.url + '/api/data')
