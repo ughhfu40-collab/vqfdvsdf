@@ -26,11 +26,11 @@
 
 **Если нет Python.** Нужен Python 3.9 или новее, бесплатно: https://www.python.org/downloads/ → «Download Python». На Windows при установке отметьте галочку **«Add python.exe to PATH»**. Файл запуска сам проверит Python и, если его нет, покажет это сообщение и откроет страницу загрузки.
 
-**Замеры запуска (28.11.2026).** ZIP из `git archive` (как «Download ZIP» на GitHub), распакован в новую папку, `KSM-start-macOS.command`, без сети: macOS 26.6.2, Python 3.14.2, ноутбук Apple — первый запуск до «Готово» **42 с** (считается раскрой 200 остатков × 298 деталей), повторный **4 с**, повторный двойной щелчок при работающем KSM — сообщение «уже запущен» без второго сервера. **Windows: файл `KSM-start-Windows.bat` подготовлен (UTF-8, CRLF, проверка `py -3` и `python`), но на Windows не запускался — проверьте до показа.**
+**Замеры запуска (28.11.2026).** ZIP из `git archive` (как «Download ZIP» на GitHub), распакован в новую папку, `KSM-start-macOS.command`, без сети: macOS 26.6.2, Python 3.14.2, ноутбук Apple — первый запуск до «Готово» **42 с** (считается раскрой 200 остатков × 298 деталей), повторный **4 с**; с Python 3.15.2 из python.org первый запуск — **16 с**; повторный двойной щелчок при работающем KSM — сообщение «уже запущен» без второго сервера. **Windows: файл `KSM-start-Windows.bat` подготовлен (UTF-8, CRLF, проверка `py -3` и `python`), но на Windows не запускался — проверьте до показа.**
 
 ### Для разработчика и для сдачи
 
-Сторонних библиотек, аккаунтов, платных API и GPU нет — см. `code/requirements.txt`. Проверено на Python 3.9.6, 3.12.10 и 3.14.2.
+Сторонних библиотек, аккаунтов, платных API и GPU нет — см. `code/requirements.txt`. Проверено на Python 3.9.6, 3.12.10, 3.14.2 и 3.15.2.
 
 ```bash
 git clone -b feature/ksm-cena-vybora https://github.com/ughhfu40-collab/vqfdvsdf ksm && cd ksm && python3 code/app.py --open
