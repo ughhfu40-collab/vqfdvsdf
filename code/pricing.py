@@ -22,7 +22,7 @@ def tokens(t):
     return [w for w in norm(t).split() if w not in ('x',)]
 
 
-_ENDINGS = sorted(['ого', 'его', 'ому', 'ему', 'ыми', 'ими', 'ая', 'яя', 'ое', 'ее', 'ой', 'ей', 'ые', 'ие', 'ых', 'их',
+_ENDINGS = sorted(['ами', 'ями', 'ого', 'его', 'ому', 'ему', 'ыми', 'ими', 'ая', 'яя', 'ое', 'ее', 'ой', 'ей', 'ые', 'ие', 'ых', 'их',
                    'ым', 'им', 'ую', 'юю', 'ый', 'ий', 'ом', 'ем', 'ам', 'ям', 'ах', 'ях', 'а', 'я', 'о', 'е', 'ы', 'и', 'у', 'ю'],
                   key=len, reverse=True)
 
@@ -37,6 +37,16 @@ def stem(w):
     return w
 
 
+# Синонимы и беглые гласные в запросе клиента → слова из названий каталога (после stem).
+SYN = {'выключател': 'переключател', 'выключател': 'переключател', 'петл': 'навес', 'петел': 'навес',
+       'уголк': 'уголок', 'полочкодержател': 'полкодержател', 'блютуз': 'bluetooth', 'колонк': 'динамик'}
+
+
+def is_code(w):
+    """Артикул или модель (YZKJ, B3-13LTC, DS-100-12 → ds): не обязателен для совпадения, но засчитывается, если назван."""
+    return bool(re.fullmatch(r'[a-z]+\d[\w]*|\d+[a-z][\w]*|yzkj|ds|etl\w*', w))
+
+
 class Catalog:
     def __init__(self, path):
         kb = json.load(open(path, encoding='utf8'))
@@ -44,12 +54,18 @@ class Catalog:
         self.rules = {r['id']: r['правило'] for r in kb['правила']}
         self.by_name = {norm(i['название']).strip(): i for i in self.items}
         for i in self.items:
-            i['_tok'] = [stem(w) for w in tokens(i['название'])]
+            toks = [stem(w) for w in tokens(i['название'])]
+            i['_tok'] = [w for w in toks if not is_code(w)]
+            i['_code'] = [w for w in toks if is_code(w)]
 
     # ------------------------------------------------------------ поиск товара
     def _score(self, text):
         """(доля совпавших слов позиции, число совпавших, совпало ли главное слово, позиция) для каждой позиции."""
         q = [stem(w) for w in tokens(text)]
+        q = [SYN.get(w, w) for w in q]
+        # «лист серого 8 мм» — слово «стекло» подразумевается, если не названо другое главное слово
+        if 'стекл' not in q and not any(w.startswith(h) for w in q for h in ('зеркал', 'лакобел', 'мателюкс', 'золот', 'квадратик', 'луп')):
+            q.append('стекл')
         qs = set(q)
 
         def hit(w):
@@ -60,7 +76,10 @@ class Catalog:
         for i in self.items:
             hits = [hit(w) for w in i['_tok']]
             head = next((h for w, h in zip(i['_tok'], hits) if not w.isdigit() and w != 'мм'), False)
-            out.append((sum(hits) / len(hits), sum(hits), head, i))
+            # артикул, названный клиентом, добавляет совпадение; артикул другой позиции — штраф
+            codes = sum(c in qs for c in i['_code'])
+            alien = any(is_code(w) and w not in i['_code'] for w in q) and not codes
+            out.append((sum(hits) / len(hits) - (0.5 if alien else 0), sum(hits) + codes, head, i))
         return out
 
     def find(self, text):
