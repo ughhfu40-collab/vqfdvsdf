@@ -2,7 +2,7 @@
 """Локальный сервер KSM: экран заказа («Цена выбора», «Откуда взялась цена»), показатели M1–M5, склад.
 
 Запуск:  python3 code/app.py         → http://localhost:8000
-Только стандартная библиотека Python 3.10+. Аккаунты, платные API и GPU не нужны.
+Только стандартная библиотека Python 3.9+. Аккаунты, платные API и GPU не нужны.
 """
 import csv, filecmp, hashlib, io, json, os, shutil, sys, threading, time, argparse
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -198,7 +198,10 @@ class Store:
         return json.load(open(self.res_path, encoding='utf8'))
 
     def save_res(self, r):
-        json.dump(r, open(self.res_path, 'w', encoding='utf8'), ensure_ascii=False, indent=1)
+        tmp = self.res_path + '.new'
+        with open(tmp, 'w', encoding='utf8') as fh:
+            json.dump(r, fh, ensure_ascii=False, indent=1)
+        os.replace(tmp, self.res_path)  # читатель видит либо старый, либо новый файл целиком
 
     def pinned(self):
         return {p: v['remnant'] for p, v in self.reservations.items()}
@@ -354,6 +357,8 @@ class Store:
         try:
             if pid not in d.P:
                 raise ValueError('нет такой детали')
+            if A not in d.S or B not in d.S:
+                raise ValueError(f'нет такого остатка: {A if A not in d.S else B}')
             pinned = {p: v['remnant'] for p, v in res.items() if p != pid}
             reserved_other = {v['remnant'] for p, v in res.items() if p != pid and d.order_of.get(p) != d.order_of[pid]}
             # остаток, зарезервированный под другой заказ, нельзя предлагать; детали этого заказа держим
@@ -475,7 +480,8 @@ class Store:
             opts, displace = [], []
             reserved = {v['remnant'] for v in res.values()}
             for rid in d.S:
-                if rid in busy or not d.compatible('__new__', rid):
+                # новая деталь — новый заказ: остаток в резерве под другой заказ ей не предлагаем (как и в reserve)
+                if rid in busy or rid in reserved or not d.compatible('__new__', rid):
                     continue
                 parts = list(self.plan.assign.get(rid, []))
                 pl = self.packer.pack(rid, parts + ['__new__'])
@@ -528,6 +534,9 @@ class Store:
                     raise ValueError(f'деталь не помещается в {rid} по правилам раскроя')
                 if any(v['remnant'] == rid and v['status'] == 'used' for v in self.reservations.values()):
                     raise ValueError(f'остаток {rid} уже списан')
+                taken = next((v for v in self.reservations.values() if v['remnant'] == rid), None)
+                if taken:
+                    raise ValueError(f'остаток {rid} уже зарезервирован под заказ {taken["order"]}')
                 pl = self.packer.pack(rid, assign.get(rid, []) + [pid])
                 if pl is None and str(f.get('displace')) in ('1', 'true'):
                     if any(v['remnant'] == rid for v in self.reservations.values()):
@@ -597,7 +606,10 @@ class Store:
             raise ValueError('длина и ширина должны быть больше нуля')
         n = max(int(r[1:]) for r in d.S if r[1:].isdigit()) + 1 if d.S else 1
         rid = f'R{n:03d}'
+        text = open(SP('stock'), encoding='utf8').read()
         with open(SP('stock'), 'a', encoding='utf8', newline='') as fh:
+            if text and not text.endswith('\n'):
+                fh.write('\n')  # иначе новая строка склеится с последней (файл без перевода строки в конце)
             csv.writer(fh).writerow([rid, mid, L, W, 0, '1' if str(f.get('дефект')) in ('1', 'true', 'on') else '0', f.get('место', '')])
         self.reload()
         return rid
@@ -664,7 +676,7 @@ class Store:
             bdir = self.backup('перед загрузкой: ' + ', '.join(names[k] for k in new))
             for kind, content in new.items():
                 tmp = SP(kind) + '.new'
-                open(tmp, 'w', encoding='utf8').write(content)
+                open(tmp, 'w', encoding='utf8').write(content if content.endswith('\n') else content + '\n')
                 os.replace(tmp, SP(kind))
             self.compare_cache.clear()
             try:

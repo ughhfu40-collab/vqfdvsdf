@@ -91,6 +91,10 @@ def parse(kind, content, materials=()):
     header, rows = _read(kind, content)
     errs, seen = [], {}
     for i, r in enumerate(rows, start=2):  # строка 1 — заголовок
+        extra = [v for v in (r.get(None) or []) if (v or '').strip()]
+        if extra:  # лишняя запятая или две строки слились в одну — значения сдвинулись бы молча
+            errs.append(f'строка {i}: значений больше, чем колонок (лишнее: «{",".join(extra)[:60]}») — '
+                        'проверьте запятые и перевод строки')
         rid = (r.get(ID[kind]) or '').strip()
         if not rid:
             errs.append(f'строка {i}: пустой {ID[kind]} — укажите уникальный номер')

@@ -15,12 +15,12 @@ CATS = {'мебельная фабрика', 'дизайн-студия', 'ст�
 
 
 def rd(p):
-    with open(p, encoding='utf8') as f:
+    with open(p, encoding='utf-8-sig') as f:
         return list(csv.DictReader(f))
 
 
 def header(p):
-    with open(p, encoding='utf8') as f:
+    with open(p, encoding='utf-8-sig') as f:
         return next(csv.reader(f))
 
 

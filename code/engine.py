@@ -16,7 +16,7 @@ TRIM, GAP, TOL = 5, 3, 2
 
 # ---------------------------------------------------------------- данные
 def rd(path):
-    with open(path, encoding='utf8') as f:
+    with open(path, encoding='utf-8-sig') as f:  # BOM (файл сохранён в Excel) не ломает заголовок
         return list(csv.DictReader(f))
 
 

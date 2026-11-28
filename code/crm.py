@@ -47,7 +47,7 @@ def phrase(k, a):
 
 
 def rd(p):
-    with open(p, encoding='utf8') as f:
+    with open(p, encoding='utf-8-sig') as f:
         return list(csv.DictReader(f))
 
 

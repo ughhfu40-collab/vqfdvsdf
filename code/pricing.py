@@ -49,7 +49,7 @@ def is_code(w):
 
 class Catalog:
     def __init__(self, path_or_kb, label=None):
-        kb = path_or_kb if isinstance(path_or_kb, dict) else json.load(open(path_or_kb, encoding='utf8'))
+        kb = path_or_kb if isinstance(path_or_kb, dict) else json.load(open(path_or_kb, encoding='utf-8-sig'))
         self.items = kb['товары']
         self.rules = {str(r.get('id') or i): r['правило'] for i, r in enumerate(kb['правила'], start=1)}
         # Откуда цены: поле «источник» базы и имя загруженного файла — показываются в «Как посчитано»

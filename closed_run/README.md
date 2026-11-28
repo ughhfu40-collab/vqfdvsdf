@@ -28,7 +28,7 @@ for f in solution sale_cards answers picks verdicts; do cmp /tmp/rehearsal/$f.cs
 
 ## Шаг 1. Экспорт (10:00)
 
-Файлы организаторов: `stock_closed_A.csv`, `orders_closed_A.csv`, `questions_closed.csv`, `applications_closed.csv`, `dialogs_closed.csv` → в `data/closed/`. Если имена другие, поправьте их в команде.
+Файлы организаторов: `stock_closed_A.csv`, `orders_closed_A.csv`, `questions_closed.csv`, `applications_closed.csv`, `dialogs_closed.csv` → в `data/closed/`. Если имена другие, поправьте их в команде. **Не открывайте и не пересохраняйте их в Excel:** BOM экспорт переносит, но разделитель «;» после пересохранения он не прочитает. Смотреть файлы — в текстовом редакторе или в браузере.
 
 ```bash
 python3 code/export.py --stock data/closed/stock_closed_A.csv --orders data/closed/orders_closed_A.csv --questions data/closed/questions_closed.csv --apps data/closed/applications_closed.csv --dialogs data/closed/dialogs_closed.csv --out closed_run

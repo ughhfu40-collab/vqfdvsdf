@@ -198,6 +198,10 @@ python3 code/test_data_upload.py
 python3 code/test_concurrency.py
 ```
 
+```bash
+python3 code/test_input_robustness.py
+```
+
 `test_concurrency.py` — задержки и гонки: пока идёт сравнение, список, заказ, «Вопросы», «Менеджеры» и «Данные» отвечают быстрее 2 с; два одинаковых сравнения считаются один раз; сравнение по устаревшему плану не кэшируется и не даёт зарезервировать; отмена при переходе к другому заказу. Замер маршрута O002 → O023 на запущенном KSM: `python3 code/perf_route.py`.
 
 ```bash
@@ -214,7 +218,7 @@ python3 code/make_docs.py
 - ассистент 36/36, 0 выдумок; перефразировки вне открытого набора — `code/test_assistant_paraphrases.py`, 128/128;
 - диалоги 8/8;
 - комплект — шесть проверок `check_submission.py` из шести;
-- тесты: `test_scenarios.py` 14/14, `test_regressions.py` 20/20, `test_second_life.py` — все, `test_data_upload.py` 27/27, `test_assistant_paraphrases.py` 128/128, `test_concurrency.py` 5/5;
+- тесты: `test_scenarios.py` 14/14, `test_regressions.py` 20/20, `test_second_life.py` — все, `test_data_upload.py` 27/27, `test_assistant_paraphrases.py` 128/128, `test_concurrency.py` 5/5, `test_input_robustness.py` 6/6 (файлы с BOM, слившиеся строки, добавление остатка, резерв новой детали);
 - экспорт из чистого клона совпадает с `rehearsal_open/closed_run/` во всех пяти файлах.
 
 Правила ассистента писались по открытым вопросам, на закрытых ждём меньше.

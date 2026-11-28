@@ -105,7 +105,7 @@ export function renderAfter() {
   const c = r && r.clients[0];
   const offer = card.offer
     ? `предложите остаток ${card.offer.remnant_id} — ${esc(card.offer.title.replace('Остаток: ', ''))}, ${fmt(card.offer.price_tg)}${NBSP}₸.`
-    : `напомните о стекле «${esc(r.group)}».`;
+    : r ? `напомните о стекле «${esc(r.group)}».` : '';
   const rs = f.reservation, place = (f.candidates.find(x => x.id === rs.remnant) || {}).place || '';
   const head = `<div class="after-head"><span class="step-n" aria-hidden="true">1</span>
     <span>Остаток <b>${esc(rs.remnant)}</b> ${rs.status === 'used' ? 'списан' : 'зарезервирован'} под заказ ${esc(rs.order)}${place ? ` · ${esc(place)}` : ''}</span>
