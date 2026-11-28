@@ -230,7 +230,7 @@ def answer(cat: Catalog, q: str) -> str:
 def _prices(text):
     """Все цены в тексте менеджера: (число, окно текста вокруг для единицы). «12 000 ₸», «12000 тг», «1 500 тенге»."""
     out = []
-    for m in re.finditer(r'(\d[\d\s\u00a0\u202f]*(?:[.,]\d+)?)\s*(?:тг|₸|тенге)', text):
+    for m in re.finditer(r'(\d[\d\s\u00a0\u202f]*(?:[.,]\d+)?)\s*(?:тг|₸|тенге)', text, re.I):  # «тг», «ТГ», «Тенге», «₸»
         v = float(re.sub(r'[^\d.]', '', m.group(1).replace(',', '.')))
         # единица — только в своей фразе: до цены — от последней «,;:», после — до следующего знака препинания
         before = re.split(r'[,;:]', text[:m.start()])[-1]
@@ -264,24 +264,37 @@ def check_dialog(cat: Catalog, client: str, manager: str):
     k = _qty(client, item)
     cn, own = norm(client), norm(item['название'])
     wants_sheet = bool(sheet) and cn.count('лист') > own.count('лист')  # «лист» сверх названия позиции
-    if k and k > 1:
+    d = _dims(client, item) if mat else None
+    piece = round(d[0] * d[1] / 1e6 * m2) if d and m2 else None   # «1200×800 мм» — цена детали: площадь × тариф
+    if piece is not None:
+        default = piece * k if k and k > 1 else piece
+    elif k and k > 1:
         default = (k * sheet if wants_sheet else None) if mat else k * (opt if k >= 100 and opt else retail)
     else:
         default = sheet if wants_sheet else base
     default = default if default is not None else base
     res.update(item=item['название'], kb_price=default, unit=unit, status='ok', correct=default)
     for v, ctx in prices:
+        tol = 1.0 if piece is not None else 0.5   # итог по площади менеджер округляет до тенге
+        if mat and re.search(r'лист', ctx) and not re.search(r'м2|м²|квадрат', ctx) and not sheet:
+            # «8 000 ₸ за лист», а цены листа в базе нет: единица неверна. Цену листа не придумываем —
+            # correct = цена из базы (за м²), вердикт на ручную проверку менеджером.
+            res.update(verdict='ERROR', correct=base, said=v, kb_price=base, status='manual',
+                       note=f'неверная единица: в базе {fmt(base)} ₸ за м², цены листа нет → проверить вручную')
+            return res
         if mat and re.search(r'лист', ctx) and sheet and not re.search(r'м2|м²|квадрат', ctx):
             exp = sheet * (k if k and k > 1 and re.search(r'лист(а|ов)', ctx) else 1)
         elif mat and re.search(r'м2|м²|квадрат|метр', ctx) and m2:
             exp = m2
+        elif piece is not None and re.search(r'за\s*(штук|шт|деталь|одну|1\b)', ctx):
+            exp = piece
         elif not mat and re.search(r'от\s*100|опт', ctx) and opt:
             exp = opt
         elif not mat and re.search(r'розниц', ctx) and retail:
             exp = retail
         else:
             exp = default
-        if abs(v - exp) > 0.5:
+        if abs(v - exp) > tol:
             res.update(verdict='ERROR', correct=exp, said=v, kb_price=exp)
             return res
     return res

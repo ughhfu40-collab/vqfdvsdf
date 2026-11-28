@@ -228,10 +228,14 @@ def main(argv=None):
     qs = rd(a.questions)
     apps = rd(a.apps)
     picks = rule_pick(apps, 25) if a.crm == 'rule' else ReturnModel().fit(rd(a.train)).pick(apps, 25)
-    vs = []
+    vs, manual = [], []
     for x in rd(a.dialogs):
         v = check_dialog(cat, x['client'], x['manager'])
         vs.append(dict(id=x['id'], verdict=v['verdict'], correct=v['correct']))
+        if v.get('status') == 'manual':
+            manual.append(f"{x['id']} ({v['note']})")
+    if manual:  # формат verdicts.csv не меняется; эти вердикты стоит перечитать глазами до сдачи
+        print('verdicts.csv: на ручную проверку — ' + '; '.join(manual), flush=True)
     fixed = {'answers.csv': (['id', 'answer'], [dict(id=q['id'], answer=answer(cat, q['question'])) for q in qs]),
              'picks.csv': (['app_id'], [dict(app_id=x['app_id']) for x in picks]),
              'verdicts.csv': (['id', 'verdict', 'correct'], vs)}

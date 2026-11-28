@@ -40,7 +40,7 @@ export function initData(onChanged) {
         (r.plan_check ? ` Раскрой пересчитан и проверен validate.py: ошибок ${r.plan_check.errors}.` : '') +
         (r.archived.length ? ` Списанные позиции, которых нет в новых файлах, перенесены в историю списаний: ${r.archived.join(', ')}.` : ''), 'ok');
       $('#upResult').innerHTML = batch.map(b => `<p class="batch-line"><a class="btn-2" href="/api/batch/${b.file}" download>Скачать ${b.file}</a>
-        <span>${esc(b.name)}: ${b.rows} строк${b.to_manager != null ? `, ${b.to_manager} — «уточню у менеджера»` : ''}${b.errors != null ? `, ошибок в ценах: ${b.errors}` : ''}.</span></p>`).join('');
+        <span>${esc(b.name)}: ${b.rows} строк${b.to_manager != null ? `, ${b.to_manager} — «уточню у менеджера»` : ''}${b.errors != null ? `, ошибок в ценах: ${b.errors}` : ''}${b.manual && b.manual.length ? `; проверить вручную (неверная единица, цены в базе нет): ${b.manual.map(esc).join(', ')}` : ''}.</span></p>`).join('');
       $('#upFiles').value = '';
       if (parts.length) await onChanged();
       await loadData();

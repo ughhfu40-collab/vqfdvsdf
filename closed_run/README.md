@@ -91,7 +91,24 @@ python3 data/open/validate.py data/closed/stock_closed_A.csv data/closed/orders_
 python3 code/check_submission.py --dir closed_run --stock data/closed/stock_closed_A.csv --orders data/closed/orders_closed_A.csv --questions data/closed/questions_closed.csv --apps data/closed/applications_closed.csv --dialogs data/closed/dialogs_closed.csv
 ```
 
-Если какая-то строка `[НЕ ПРОШЁЛ]` — исправить причину и перезапустить только экспорт; остальные файлы перезапишутся теми же значениями. Если `materials.csv` в закрытом наборе свой, добавить `--materials data/closed/materials.csv` и в экспорт, и в `validate.py`.
+Если какая-то строка `[НЕ ПРОШЁЛ]` — исправить причину и перезапустить только экспорт; остальные файлы перезапишутся теми же значениями. **Если организаторы дадут свой `materials.csv`** (положить в `data/closed/materials.csv`), путь передаётся по-разному — так устроены сами скрипты:
+
+- `export.py` и `check_submission.py` — ключом `--materials`;
+- официальный `validate.py` — **четвёртым позиционным аргументом** (ключа `--materials` у него нет; без аргумента он берёт `materials.csv` из своей папки).
+
+```bash
+python3 code/export.py --stock data/closed/stock_closed_A.csv --orders data/closed/orders_closed_A.csv --questions data/closed/questions_closed.csv --apps data/closed/applications_closed.csv --dialogs data/closed/dialogs_closed.csv --materials data/closed/materials.csv --out closed_run
+```
+
+```bash
+python3 code/check_submission.py --dir closed_run --stock data/closed/stock_closed_A.csv --orders data/closed/orders_closed_A.csv --questions data/closed/questions_closed.csv --apps data/closed/applications_closed.csv --dialogs data/closed/dialogs_closed.csv --materials data/closed/materials.csv
+```
+
+```bash
+python3 data/open/validate.py data/closed/stock_closed_A.csv data/closed/orders_closed_A.csv closed_run/solution.csv data/closed/materials.csv
+```
+
+Если в экспорте есть строка «verdicts.csv: на ручную проверку — …», перечитайте эти диалоги: менеджер назвал цену в единице, для которой в базе нет цены (например, «за лист» у стекла с ценой только за м²). Формат `verdicts.csv` не меняется: там `ERROR` и цена из базы.
 
 ### Что можно и что нельзя проверить на закрытых данных
 

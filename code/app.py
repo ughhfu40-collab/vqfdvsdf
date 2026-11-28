@@ -656,12 +656,14 @@ class Store:
                     result['batch'][kind] = dict(file=BATCH[kind][1], rows=len(rows_b), to_manager=hand, name=names[kind])
                 else:
                     w.writerow(['id', 'verdict', 'correct'])
-                    err = 0
+                    err, manual = 0, []
                     for x in rows_b:
                         v = check_dialog(self.cat, x['client'], x['manager'])
                         err += v['verdict'] == 'ERROR'
+                        if v.get('status') == 'manual':
+                            manual.append(x['id'])
                         w.writerow([x['id'], v['verdict'], v['correct']])
-                    result['batch'][kind] = dict(file=BATCH[kind][1], rows=len(rows_b), errors=err, name=names[kind])
+                    result['batch'][kind] = dict(file=BATCH[kind][1], rows=len(rows_b), errors=err, name=names[kind], manual=manual)
         return result
 
     def reset_demo(self):
