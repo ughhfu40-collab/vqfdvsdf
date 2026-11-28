@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<a class="skip" href="#main">Перейти к заказу</a>
+<a class="skip" href="#main" id="skipLink">Перейти к содержимому</a>
 <header class="top"><div class="top-in">
   <span class="brand">KSM · остатки стекла</span>
   <nav aria-label="Разделы">
@@ -50,9 +50,13 @@
     </details>
   </div>
 
-  <div class="panel workspace-sheet">
-    <section id="choice" aria-labelledby="choiceTitle" aria-busy="false"></section>
-    <section class="act" id="action" aria-label="Выбор остатка и цена"></section>
+  <!-- Решение справа (на узком экране первым), схема текущего плана слева -->
+  <div class="panel workspace-sheet" id="workspace">
+    <div class="ws-decide">
+      <section id="choice" aria-labelledby="choiceTitle" aria-busy="false"></section>
+      <section class="act" id="action" aria-label="Резерв остатка и цена клиенту"></section>
+    </div>
+    <div class="ws-plan" id="plan"></div>
   </div>
 
   <!-- 4. После выбора -->

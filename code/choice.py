@@ -160,7 +160,7 @@ def compare(d, base, pid, A, B, pinned=None, excluded=(), iters=20000, seed=1, t
     res['area_A_m2'], res['area_B_m2'] = covA / 1e6, covB / 1e6
     res['delta_tg'] = round(material_cost(covB - covA, d.price(mid)))
     # доказуемость: деталь X ушла на NEW в одном плане, и у неё единственный совместимый остаток, занятый P
-    proofs = []
+    proofs, only = [], []
     for x in affected:
         for tag, rid, lost in (('A', A, x['in_A'] == 'NEW'), ('B', B, x['in_B'] == 'NEW')):
             if not lost:
@@ -169,7 +169,9 @@ def compare(d, base, pid, A, B, pinned=None, excluded=(), iters=20000, seed=1, t
             if comp == [rid] and (d.tempered(mid) or not two_fit(d, rid, pid, x['part'])):
                 proofs.append(f"{x['part']} подходит только к {rid}, а вместе с {pid} в {rid} не помещается — "
                               f"в варианте {tag} она уходит на новый лист при любом раскрое.")
+                only.append(dict(part=x['part'], order=x['order'], remnant=rid, lost_in=tag))
     res['proofs'] = proofs
+    res['only'] = only  # то же, структурно: для фразы «подходит только к» на экране
     if covA == covB and not affected:
         res['status'] = 'same'
     else:

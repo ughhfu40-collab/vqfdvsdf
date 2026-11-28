@@ -1,5 +1,5 @@
 // Каркас экрана: заказ и его детали, вкладки, запуск. Связывает модули через ui.*.
-import { $, NBSP, fmt, fm2, pct, sz, esc } from './format.js';
+import { $, NBSP, fmt, fm2, pct, sz, esc, focusOn } from './format.js';
 import * as api from './api.js';
 import { st, ui, cur } from './state.js';
 import { renderChoice, runCompare } from './schemes.js';
@@ -40,7 +40,9 @@ function renderEmpty() {
   st.card = null;
   $('#partPicker').hidden = true;
   $('#parts').innerHTML = '';
-  $('#choice').innerHTML = `<h2 id="choiceTitle">Цена выбора</h2><p style="margin-block-start:var(--s2)">Список заказов пуст. Откройте раздел «Склад» и загрузите orders.csv — или добавьте деталь вручную ниже.</p>`;
+  $('#choice').innerHTML = `<h2 id="choiceTitle">Цена выбора</h2><p class="why">Список заказов пуст. Откройте раздел «Склад» и загрузите orders.csv — или добавьте деталь вручную ниже.</p>`;
+  $('#plan').innerHTML = '';
+  $('#workspace').classList.add('no-plan');
   $('#action').innerHTML = '';
   $('#action').hidden = true;
   $('#after').hidden = true;
@@ -57,6 +59,7 @@ async function openOrder(id, part) {
   $('#orderMeta').textContent = '';
   $('#choice').setAttribute('aria-busy', 'true');
   $('#choice').innerHTML = '<h2 id="choiceTitle">Загружаю заказ…</h2>';
+  $('#plan').innerHTML = '';
   let card;
   try { card = await api.getOrder(id, part); }
   catch (error) {
@@ -88,7 +91,7 @@ async function openOrder(id, part) {
 
 function renderOrder() {
   const f = cur(), { card } = st;
-  $('#orderTitle').textContent = `Заказ ${card.order} · деталь ${f.part}`;
+  $('#orderTitle').textContent = `Заказ ${card.order} · ${f.part}`;
   $('#orderMeta').innerHTML = `<b>${esc(f.material_name)}</b> · ${sz(f.size)} · ${esc(f.type)}${f.premium ? ' · премиум' : ''}${f.tempered ? ' · калёное, подходит только остаток того же размера ±2 мм' : ''}`;
   document.title = `Заказ ${card.order} — KSM`;
   $('#partPicker').hidden = card.parts.length < 2;
@@ -105,8 +108,19 @@ document.querySelectorAll('nav button').forEach(b => (b.onclick = () => {
   ['order', 'managers', 'stock'].forEach(t => ($('#t-' + t).hidden = t !== b.dataset.t));
   if (b.dataset.t === 'managers') loadManagers();
   if (b.dataset.t === 'stock') loadStock();
-  $('#main').focus();
+  focusSection(b.dataset.t);
 }));
+
+// После смены раздела фокус — на заголовок раздела, а не на <main>: иначе браузер обводит рамкой весь экран.
+function focusSection(t) {
+  const h = $('#t-' + t).querySelector('h1,h2');
+  if (h) focusOn('#' + (h.id || (h.id = 'h-' + t)));
+}
+$('#skipLink').onclick = ev => {
+  ev.preventDefault();
+  const t = ['order', 'managers', 'stock'].find(x => !$('#t-' + x).hidden) || 'order';
+  focusSection(t);
+};
 
 async function loadManagers() {
   const m = await api.managers(), p = x => pct(x, 1);

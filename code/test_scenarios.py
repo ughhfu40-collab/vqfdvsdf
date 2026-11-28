@@ -31,6 +31,7 @@ check('1. разные результаты: P0052 R101 vs R074', r['status'] ==
       f"Δ={r['delta_tg']} ₸, A {va['coverage']:.2%} / B {vb['coverage']:.2%}, затронуто: "
       + ', '.join(f"{x['part']} {x['in_A']}→{x['in_B']}" for x in r['affected']))
 check('   доказательство по P0116', any('P0116' in p for p in r['proofs']), r['proofs'][0] if r['proofs'] else '')
+check('   то же структурно (для фразы на экране)', any(o['part'] == 'P0116' and o['remnant'] == r['A'] and o['lost_in'] == 'A' for o in r['only']), str(r['only']))
 
 # 2. два варианта с одинаковым результатом — без выдуманной выгоды
 r = s.compare('P0028', 'R030', 'R046')

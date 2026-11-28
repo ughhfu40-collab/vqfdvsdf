@@ -65,7 +65,6 @@ figure{margin:0}
 .notice{border-inline-start:4px solid var(--ink);background:var(--line-2);padding:var(--s3) var(--s4);border-radius:4px}
 
 /* 3. действие и цена */
-.act{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:var(--s5);align-items:start}
 .btn{font:inherit;font-weight:600;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);border-radius:6px;padding:var(--s2) var(--s5);min-height:44px;cursor:pointer}
 .btn:hover{filter:brightness(1.08)}
 .btn:disabled{opacity:.55;cursor:default;filter:none}
@@ -74,8 +73,6 @@ figure{margin:0}
 .linkbtn{font:inherit;border:0;background:none;color:var(--focus);text-decoration:underline;text-underline-offset:.15em;cursor:pointer;padding:var(--s1) 0}
 .btn-row{display:flex;gap:var(--s5);align-items:center;flex-wrap:wrap}
 .act-main{display:flex;flex-direction:column;gap:var(--s2);align-items:flex-start;max-width:80ch}
-.price{display:flex;gap:var(--s5);flex-wrap:wrap;align-items:baseline}
-.price .money{font-size:var(--t-h1);font-weight:700}
 details{margin-block-start:var(--s2)}
 summary{cursor:pointer;color:var(--focus);width:max-content;max-width:100%}
 .calc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s5);margin-block-start:var(--s3)}
@@ -98,7 +95,6 @@ th{font-size:var(--t-cap);color:var(--ink-2);font-weight:600}
 
 @media (max-width:980px){
   .after,.calc{grid-template-columns:minmax(0,1fr)}
-  .act{grid-template-columns:minmax(0,1fr)}
   .parts{margin-inline-start:0}
 }
 @media (max-width:560px){.top-in,main{padding-inline:var(--s4)}.panel{padding:var(--s4)}}
@@ -112,14 +108,6 @@ th{font-size:var(--t-cap);color:var(--ink-2);font-weight:600}
   .compare-head{margin-block-end:var(--s3)}
 }
 
-/* «Цена выбора»: сумма и переключение плана */
-.hero{display:flex;align-items:center;gap:var(--s5);flex-wrap:wrap;margin-block-end:var(--s3)}
-.hero .eyebrow{font-size:var(--t-cap);color:var(--ink-2);display:block;margin-block-end:2px}
-.hero h2{font-size:var(--t-h1)}
-.hero .money{font-size:var(--t-num);font-weight:700;line-height:1.1;color:var(--accent);white-space:nowrap;font-variant-numeric:tabular-nums}
-.hero .money-note{font-size:var(--t-cap);color:var(--ink-2);line-height:1.35}
-.hero .sum{display:flex;align-items:center;gap:var(--s3);margin-inline-start:auto}
-.hero.neutral .money{color:var(--ink)}
 .switch{display:inline-flex;border:1px solid var(--line);border-radius:8px;padding:2px;gap:2px;background:var(--page)}
 .switch button{font:inherit;border:0;background:none;color:var(--ink-2);border-radius:6px;padding:var(--s1) var(--s3);min-height:36px;cursor:pointer}
 .switch button[aria-pressed="true"]{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px var(--line)}
@@ -129,10 +117,6 @@ th{font-size:var(--t-cap);color:var(--ink-2);font-weight:600}
 .result{margin-block-start:var(--s3);display:flex;gap:var(--s4);align-items:flex-start;flex-wrap:wrap}
 .result .txt{flex:1 1 16rem;display:flex;flex-direction:column;gap:var(--s2);align-items:flex-start}
 @media (max-width:980px){.tools{grid-template-columns:minmax(0,1fr)}}
-/* цена рядом с кнопкой: заголовок компактный, сумма не переносится */
-.price{gap:var(--s2) var(--s4)}
-.price h2{font-size:var(--t-body);font-weight:600}
-.price .money{white-space:nowrap}
 
 /* One order, one active plan. The other plan is one key or click away. */
 #t-order{max-width:1120px;margin-inline:auto}
@@ -142,21 +126,7 @@ th{font-size:var(--t-cap);color:var(--ink-2);font-weight:600}
 .part-picker .parts{margin:var(--s2) 0 0}
 .part-picker summary,.tools summary{font-weight:600;color:var(--ink)}
 .workspace-sheet{padding:var(--s5);border-radius:12px}
-.workspace-sheet .hero{margin-block-end:var(--s5)}
-.workspace-sheet .hero h2{font-size:clamp(1.35rem,3vw,1.8rem)}
-.workspace-sheet .hero .sum{display:grid;gap:var(--s1);text-align:end}
-.scenario-nav{display:flex;align-items:center;gap:var(--s3);margin-block-end:var(--s4)}
-.current-plan{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:var(--s5)}
-.current-plan .schemes{padding:var(--s4);background:#f5f7f7;border-radius:8px}
-.impact{padding:var(--s2) 0;min-width:0}
-.plan-effects{list-style:none;padding:0;margin:var(--s1) 0 0}
-.plan-effects li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:var(--s1) var(--s3);padding:var(--s3) 0;border-bottom:1px solid var(--line-2)}
-.plan-effects li:last-child{border-bottom:0}
-.plan-effects li div{display:flex;gap:var(--s2);align-items:baseline}
-.plan-effects .to-new{font-weight:650}
-#comparisonDetails{margin-block-start:var(--s4)}
-#action:not([hidden]){margin-block-start:var(--s4);padding-block-start:var(--s4);border-block-start:1px solid var(--line-2)}
-#actMsg:empty,#cmpMsg:empty{display:none}
+.workspace-sheet .workspace-sheet .workspace-sheet #actMsg:empty,#cmpMsg:empty{display:none}
 #t-order .tools{gap:var(--s3);grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
 #t-order .tools details{margin:0}
 
@@ -173,17 +143,64 @@ th{font-size:var(--t-cap);color:var(--ink-2);font-weight:600}
 .picker-pages button:disabled{opacity:.45;cursor:default}
 
 @media (max-width:980px){
-  .current-plan{grid-template-columns:minmax(0,1fr);gap:var(--s3)}
-  .workspace-sheet .hero .sum{margin-inline-start:0;text-align:start}
-}
+    .workspace-sheet }
 @media (max-width:620px){
   .top-in{column-gap:var(--s2);row-gap:var(--s1)}
   .top-in nav{order:3;flex-basis:100%}
   .top-in nav button{padding-inline:var(--s2)}
   .workspace-sheet{padding:var(--s4)}
-  .workspace-sheet .hero{gap:var(--s2);margin-block-end:var(--s3)}
-  .current-plan .schemes{padding:var(--s2)}
-  #t-order .tools{grid-template-columns:minmax(0,1fr)}
+  .workspace-sheet     #t-order .tools{grid-template-columns:minmax(0,1fr)}
   #orderResults button{grid-template-columns:auto minmax(0,1fr)}
   .picker-count{grid-column:2}
+}
+
+/* ===== Экран заказа: решение и схема в одном блоке ===== */
+main:focus{outline:none} /* программный фокус на main не обводим: фокус уходит на заголовок раздела */
+h1[tabindex="-1"]:focus:not(:focus-visible),h2[tabindex="-1"]:focus:not(:focus-visible){outline:none}
+#t-order .order{padding:0}
+#orderTitle{font-size:var(--t-h2)}
+.order-meta{font-size:var(--t-body);color:var(--ink-2)}
+.order-meta b{color:var(--ink)}
+
+.workspace-sheet{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr);grid-template-areas:"plan decide";gap:var(--s5);align-items:start}
+.workspace-sheet.no-plan{grid-template-columns:minmax(0,1fr);grid-template-areas:"decide"}
+.workspace-sheet.no-plan .ws-plan{display:none}
+.ws-plan{grid-area:plan;min-width:0}
+.ws-decide{grid-area:decide;min-width:0;display:flex;flex-direction:column;gap:var(--s4);padding-inline-start:var(--s5);border-inline-start:1px solid var(--line-2)}
+.workspace-sheet.no-plan .ws-decide{padding:0;border:0}
+#choice{display:flex;flex-direction:column;gap:var(--s3)}
+.eyebrow{font-size:var(--t-cap);color:var(--ink-2);margin:0 0 calc(-1 * var(--s2))}
+#choiceTitle{font-size:clamp(1.3rem,2.4vw,1.6rem)}
+.switch{align-self:flex-start}
+.switch .rec{font-weight:400;color:var(--accent)}
+.switch button[aria-pressed="true"] .rec{font-weight:600}
+.delta{display:flex;flex-direction:column}
+.delta .money{font-size:var(--t-num);font-weight:700;line-height:1.1;color:var(--accent);white-space:nowrap;font-variant-numeric:tabular-nums}
+.delta.neutral .money{color:var(--ink)}
+.money-note{font-size:var(--t-cap);color:var(--ink-2)}
+.why{max-width:48ch}
+.impact h3{font-size:var(--t-cap);color:var(--ink-2);font-weight:600}
+.plan-effects{list-style:none;padding:0;margin:var(--s1) 0 0}
+.plan-effects li{display:flex;justify-content:space-between;align-items:baseline;gap:var(--s1) var(--s3);flex-wrap:wrap;padding:var(--s1) 0;border-block-end:1px solid var(--line-2)}
+.plan-effects li:last-child{border-block-end:0}
+.plan-effects .to-new{font-weight:650}
+#action{display:flex;flex-direction:column;gap:var(--s3);padding-block-start:var(--s4);border-block-start:1px solid var(--line-2)}
+.act-main{gap:var(--s1)}
+.btn-row{gap:var(--s3)}
+.place{font-weight:600}
+.client-price{margin:0}
+.client-price summary{color:var(--ink);width:auto;display:flex;flex-wrap:wrap;gap:var(--s1) var(--s2);align-items:baseline}
+.client-price summary .money{font-size:var(--t-h2);white-space:nowrap}
+.client-price .how{color:var(--focus);text-decoration:underline;text-underline-offset:.15em;font-size:var(--t-cap)}
+.client-price .calc{display:flex;flex-direction:column;gap:var(--s2);margin-block-start:var(--s2)}
+.plan-title{font-weight:600;margin-block-end:var(--s3)}
+.ws-plan .schemes{padding:var(--s4);background:#f5f7f7;border-radius:8px;gap:var(--s4)}
+.scheme figcaption{font-size:var(--t-cap)}
+.ws-plan details{margin-block-start:var(--s3)}
+.ws-plan .compare-head{margin-block:var(--s3) 0}
+.notice p+p{margin-block-start:var(--s1)}
+@media (max-height:820px){.workspace-sheet{padding-block:var(--s4)}.ws-decide{gap:var(--s3)}#choice{gap:var(--s2)}}
+@media (max-width:900px){
+  .workspace-sheet{grid-template-columns:minmax(0,1fr);grid-template-areas:"decide" "plan"}
+  .ws-decide{padding:0;border:0}
 }

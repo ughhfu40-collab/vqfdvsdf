@@ -21,28 +21,21 @@ async function reload() {
   ui.refreshPlanState(); ui.renderOrder(); renderAction(); renderAfter();
 }
 
+// Цена клиенту — отдельной строкой; по клику: позиция каталога, тариф, формула.
+// Стоимость замещённого материала для KSM — внутри того же раскрытия, отдельно и с пометкой.
 function priceBlock(f) {
   const q = f.quote, k = q.ksm;
-  const price = q.status === 'ok'
-    ? `<span class="money">${fmt(q.price)}${NBSP}₸</span>`
-    : `<span><b>Уточнит менеджер.</b> ${esc(q.note)}</span>`;
+  const value = q.status === 'ok' ? `<b class="money">${fmt(q.price)}${NBSP}₸</b>` : '<b>уточнит менеджер</b>';
   const client = q.status === 'ok'
     ? `<dl>
       <dt>Позиция каталога</dt><dd>«${esc(q.item.название)}» <code>${q.item.id}</code></dd>
-      <dt>Единица</dt><dd>${q.unit.replace('тг', '₸')}</dd>
       <dt>Тариф</dt><dd>${fmt(q.tariff)}${NBSP}₸ за м²${q.item.цена_листа_тг ? ` (цена целого листа ${fmt(q.item.цена_листа_тг)}${NBSP}₸ здесь не применяется)` : ''}</dd>
-      <dt>Формула</dt><dd>${f.size[0]}${NBSP}×${NBSP}${f.size[1]}${NBSP}мм ÷ 1${NBSP}000${NBSP}000 = ${fm2(q.area_m2)}${NBSP}м² × ${fmt(q.tariff)}${NBSP}₸ = <b>${fmt(q.price)}${NBSP}₸</b></dd>
+      <dt>Формула</dt><dd>${f.size[0]}${NBSP}×${NBSP}${f.size[1]}${NBSP}мм = ${fm2(q.area_m2)}${NBSP}м² × ${fmt(q.tariff)}${NBSP}₸ = <b>${fmt(q.price)}${NBSP}₸</b></dd>
       <dt>Источник</dt><dd>ksm_knowledge_base.json, прайс KSM от 27.10.2026. Окончательную цену подтверждает менеджер.</dd></dl>`
-    : `<p style="margin-block-start:var(--s2)">${esc(q.note)}</p><p class="cap" style="margin-block-start:var(--s1)">${esc(q.rule)}</p>`;
-  return `<div><div class="price"><h2>Предварительная цена клиенту</h2>${price}</div>
-  <details><summary>Откуда взялась цена?</summary><div class="calc">
-    <div><h3>Цена клиенту — по каталогу KSM</h3>${client}</div>
-    <div><h3>Стоимость замещённого материала — для KSM</h3><dl>
-      <dt>Тариф</dt><dd>${fmt(k.tariff)}${NBSP}₸ за м², цена нового стекла</dd>
-      <dt>Формула</dt><dd>${fm2(k.area_m2)}${NBSP}м² × ${fmt(k.tariff)}${NBSP}₸ = <b>${fmt(k.cost)}${NBSP}₸</b></dd>
-      <dt>Источник</dt><dd>materials.csv</dd></dl>
-      <p class="cap" style="margin-block-start:var(--s2)">Столько нового стекла не придётся резать, если деталь закрыта остатком. Это не цена для клиента и не прибыль.</p></div>
-  </div></details></div>`;
+    : `<p>${esc(q.note)}</p><p class="cap">${esc(q.rule)}</p>`;
+  return `<details class="client-price" id="priceDetails"><summary><span>Цена клиенту, предварительно</span> ${value} <span class="how">Откуда взялась цена?</span></summary>
+    <div class="calc">${client}
+    <p class="cap">Не путать с «Ценой выбора»: стоимость замещённого материала для KSM — ${fm2(k.area_m2)}${NBSP}м² × ${fmt(k.tariff)}${NBSP}₸ (materials.csv) = ${fmt(k.cost)}${NBSP}₸. Это не цена клиенту и не прибыль.</p></div></details>`;
 }
 
 export function renderAction() {
@@ -56,13 +49,15 @@ export function renderAction() {
         <div class="reserved"><button class="btn-2" id="useBtn">Списать ${res.remnant} после раскроя</button><button class="linkbtn" id="unBtn">Снять резерв</button></div>`;
   } else if (tgt) {
     const place = (f.candidates.find(c => c.id === tgt.rid) || {}).place || '';
-    main = `<div class="btn-row"><button class="btn" id="pickBtn">Выбрать ${tgt.rid}</button><span class="cap">${esc(place)}</span></div>
-      `;
+    main = `<div class="btn-row"><button class="btn" id="pickBtn">Зарезервировать ${tgt.rid}</button><span class="place">${esc(place)}</span></div>
+      <p class="cap">До нажатия склад не меняется.</p>`;
   } else {
     main = `<p>Остатка нет — режем из нового листа.</p>`;
   }
   $('#action').hidden = false;
+  const open = $('#priceDetails')?.open;
   $('#action').innerHTML = `<div class="act-main">${main}<p class="cap" id="actMsg" role="status"></p></div>${priceBlock(f)}`;
+  if (open) $('#priceDetails').open = true;
 
   const pick = async (rid, csv, btn) => {
     btn.disabled = true;
