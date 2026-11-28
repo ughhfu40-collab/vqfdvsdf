@@ -68,6 +68,7 @@ export function renderAction() {
       await api.reserve(st.focus, rid, csv);
       await reload();
       focusOn('#afterTitle');
+      $('#after').scrollIntoView({ block: 'start' }); // шаг 1 (резерв) виден над ответом и напоминанием
     } catch (e) {
       btn.disabled = false;
       $('#actMsg').textContent = `Не удалось зарезервировать: ${e.message}. Выберите другой остаток.`;
@@ -92,12 +93,18 @@ export function renderAfter() {
   const offer = card.offer
     ? `предложите остаток ${card.offer.remnant_id} — ${esc(card.offer.title.replace('Остаток: ', ''))}, ${fmt(card.offer.price_tg)}${NBSP}₸.`
     : `напомните о стекле «${esc(r.group)}».`;
-  el.innerHTML = `<div class="after-step"><h2 id="afterTitle"><span class="step-n" aria-hidden="true">2</span>Ответ клиенту</h2><p class="answer">${esc(card.client_answer)}</p>
+  const rs = f.reservation, place = (f.candidates.find(x => x.id === rs.remnant) || {}).place || '';
+  const head = `<div class="after-head"><span class="step-n" aria-hidden="true">1</span>
+    <span>Остаток <b>${esc(rs.remnant)}</b> ${rs.status === 'used' ? 'списан' : 'зарезервирован'} под заказ ${esc(rs.order)}${place ? ` · ${esc(place)}` : ''}</span>
+    ${rs.status === 'used' ? '' : '<button class="linkbtn" id="unBtn2">Снять резерв</button>'}</div>`;
+  el.innerHTML = head + `<div class="after-step"><h2 id="afterTitle"><span class="step-n" aria-hidden="true">2</span>Ответ клиенту</h2><p class="answer">${esc(card.client_answer)}</p>
     <div class="btn-row"><button class="btn-2" id="copyBtn">Скопировать ответ</button><span class="cap" id="copyMsg" role="status"></span></div></div>
   <div class="after-step"><h2><span class="step-n" aria-hidden="true">3</span>Напоминание</h2>${c
     ? `<p>Напишите клиенту <b>${c.client}</b> (${esc(c.type)}, ведёт ${c.manager}): ${offer}</p>
     <p class="cap">Почему он: последняя заявка ${c.app} в группе «${esc(r.group)}», как и деталь ${f.part}; модель оценивает возврат в течение 60 дней в ${Math.round(c.score * 100)}${NBSP}%. Главное: ${c.reasons.map(esc).join(', ')}.</p>`
     : '<p class="muted">В истории заявок нет клиентов этой группы товаров.</p>'}</div>`;
+  const un2 = $('#unBtn2');
+  if (un2) un2.onclick = async () => { un2.disabled = true; await api.unreserve(st.focus); await reload(); focusOn('#pickBtn'); };
   $('#copyBtn').onclick = async () => {
     try { await navigator.clipboard.writeText(card.client_answer); $('#copyMsg').textContent = 'Скопировано'; }
     catch { $('#copyMsg').textContent = 'Выделите текст и скопируйте вручную'; }

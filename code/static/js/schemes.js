@@ -74,7 +74,7 @@ function setScale(groups) {
 const scaleOne = r => (SCALE = Math.min(0.34, schemeH() / r.size[1], (planWidth() - 8) / r.size[0]));
 
 function loading(text) {
-  $('#choice').innerHTML = `<p class="eyebrow">Цена выбора · какой остаток взять</p><h2 id="choiceTitle">${text}</h2>`;
+  $('#choice').innerHTML = `<p class="eyebrow">Цена выбора</p><h2 id="choiceTitle">${text}</h2>`;
   $('#plan').innerHTML = '';
   $('#workspace').classList.remove('no-plan');
 }
@@ -153,14 +153,14 @@ export function renderChoice() {
 
   if (st.view === 'none') {
     ws.classList.add('no-plan');
-    el.innerHTML = `<p class="eyebrow">Цена выбора · какой остаток взять</p><h2 id="choiceTitle">Режем из нового листа</h2>
+    el.innerHTML = `<p class="eyebrow">Цена выбора</p><h2 id="choiceTitle">Режем из нового листа</h2>
       <p class="why">Подходящих остатков на складе нет: деталь ${esc(f.part)} режем из нового листа 3210${NBSP}×${NBSP}2250${NBSP}мм. Сравнивать нечего.</p>`;
     plan.innerHTML = '';
     return;
   }
   if (st.view === 'one') {
     const r = f.baseline || f.candidates[0];
-    el.innerHTML = `<p class="eyebrow">Цена выбора · какой остаток взять</p><h2 id="choiceTitle">Берём ${esc(r.id)}</h2>
+    el.innerHTML = `<p class="eyebrow">Цена выбора</p><h2 id="choiceTitle">Берём ${esc(r.id)}</h2>
       <p class="why">Деталь ${esc(f.part)} помещается только в остаток ${esc(r.id)} — сравнивать не с чем.</p>`;
     scaleOne(r);
     plan.innerHTML = `<div class="schemes">${scheme(r, { focus: f.part, id: 'one', place: false })}</div>${lifeBlock()}`;
@@ -169,7 +169,7 @@ export function renderChoice() {
   }
   if (cmp.status === 'unavailable') {
     const b = f.baseline;
-    el.innerHTML = `<p class="eyebrow">Цена выбора · какой остаток взять</p><h2 id="choiceTitle">Сравнить не удалось</h2>
+    el.innerHTML = `<p class="eyebrow">Цена выбора</p><h2 id="choiceTitle">Сравнить не удалось</h2>
       <div class="notice" role="alert"><p>${esc(cmp.reason)}</p>
       <p>Действует ранее проверенный план: ${pct(S.plan_check.coverage)} площади со склада, ошибок ${S.plan_check.errors}.</p></div>`;
     if (b) scaleOne(b);
@@ -204,7 +204,7 @@ export function renderChoice() {
   const sw = `<div class="switch" role="group" aria-label="План раскроя">${variants.map(v =>
     `<button type="button" data-v="${v}" aria-pressed="${v === sel}"><span class="sw-id">${esc(cmp[v])}</span>${v === rec ? '<span class="rec">рекомендуем</span>' : ''}</button>`).join('')}</div>`;
 
-  el.innerHTML = `<p class="eyebrow">Цена выбора · какой остаток взять</p>
+  el.innerHTML = `<p class="eyebrow">Цена выбора</p>
     <h2 id="choiceTitle">${title}</h2>
     ${sw}
     <p class="why">${reason(cmp, sel)}</p>

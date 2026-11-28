@@ -240,6 +240,10 @@ details>summary{cursor:pointer}
 .step-n{display:inline-grid;place-items:center;inline-size:24px;block-size:24px;border-radius:50%;background:var(--ok);color:#fff;font-size:.8125rem;font-weight:700;flex:none}
 .after{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s5);border-block-start:4px solid var(--ok)}
 .after-step{display:flex;flex-direction:column;gap:var(--s2)}
+.after-head{grid-column:1/-1;display:flex;align-items:center;gap:var(--s2) var(--s3);flex-wrap:wrap;color:var(--ok);font-weight:600;padding-block-end:var(--s3);border-block-end:1px solid var(--line-2)}
+.after-head b{color:var(--ink)}
+.after-head>span:not(.step-n){flex:1 1 12rem}
+.after-head .linkbtn{margin-inline-start:auto}
 .after h2{display:flex;align-items:center;gap:var(--s2);font-size:var(--t-h2)}
 .answer{background:var(--page);border-radius:var(--r-sm);padding:var(--s3) var(--s4);max-width:70ch}
 
@@ -313,6 +317,13 @@ tbody tr:hover{background:#f8fafb}
   .schemes{padding:var(--s2)}
   .life-vars{grid-template-columns:minmax(0,1fr)}
   .block,.panel{padding:var(--s4)}
+  .workspace-sheet.panel{padding:0}
+  .delta{grid-template-columns:1fr;grid-template-areas:"label" "money" "note"}
+  .part-picker{flex-wrap:nowrap;min-width:0;flex-basis:100%}
+  .parts-label{display:none}
+  .parts{flex-wrap:nowrap;overflow-x:auto;padding-block-end:2px;scrollbar-width:thin}
+  .parts button{flex:none}
+  .order{gap:var(--s2)}
   .tool{padding-inline:var(--s4)}
   #orderResults button{grid-template-columns:3.8rem minmax(0,1fr)}
   .picker-count{grid-column:2}
