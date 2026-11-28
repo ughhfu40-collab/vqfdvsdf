@@ -120,6 +120,8 @@ function renderOrder() {
     `<button aria-pressed="${p.part === st.focus}" data-p="${esc(p.part)}" title="${esc(p.material_name)}, ${p.size[0]}×${p.size[1]} мм">${esc(p.part)}` +
     `<span>${p.baseline ? esc(p.baseline.id) : 'новый лист'}</span><span class="sr">${esc(p.material_name)}, ${p.size[0]}×${p.size[1]} мм</span></button>`).join('');
   $('#parts').querySelectorAll('button').forEach(b => (b.onclick = () => openOrder(card.order, b.dataset.p)));
+  const on = $('#parts [aria-pressed="true"]');  // на телефоне строка деталей прокручивается: показать выбранную
+  if (on) $('#parts').scrollLeft = Math.max(0, on.offsetLeft - $('#parts').offsetLeft - 8);
 }
 
 /* ---------- вкладки ---------- */

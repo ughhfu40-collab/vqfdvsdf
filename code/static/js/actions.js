@@ -46,9 +46,9 @@ export function renderAction() {
   if (res) {
     main = res.status === 'used'
       ? `<p class="ok-line">Остаток ${res.remnant} списан под заказ ${res.order}</p><p class="cap">${esc(res.used_at || '')}</p>`
-      : `<p class="ok-line"><span class="step-n" aria-hidden="true">1</span>Остаток ${res.remnant} зарезервирован под заказ ${res.order}</p>
-        <p class="cap">${esc(res.at)}. Остаток убран из продажи и из предложений для других заказов.</p>
-        <div class="reserved"><button class="btn-2" id="useBtn">Списать ${res.remnant} после раскроя</button><button class="linkbtn" id="unBtn">Снять резерв</button></div>`;
+      : `<p class="ok-line">✓ ${res.remnant} в резерве под заказ ${res.order}</p>
+        <p class="cap">${esc(res.at)}. Убран из продажи и из предложений другим заказам. Ответ клиенту и напоминание — ниже.</p>
+        <div class="reserved"><button class="btn-2" id="useBtn">Списать ${res.remnant} после раскроя</button></div>`;
   } else if (tgt) {
     const place = (f.candidates.find(c => c.id === tgt.rid) || {}).place || '';
     main = `<div class="btn-row"><button class="btn btn-lg" id="pickBtn">Зарезервировать ${tgt.rid}</button><span class="place"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4h16v16H4zM4 10h16M4 16h16"/></svg>${esc(place)}</span></div>
