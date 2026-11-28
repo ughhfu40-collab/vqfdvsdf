@@ -6,6 +6,7 @@ import { renderChoice, runCompare } from './schemes.js';
 import { renderAction, renderAfter } from './actions.js';
 import { initTools } from './tools.js';
 import { initOrderPicker } from './order-picker.js';
+import { renderHome, resetHome } from './home.js';
 
 const qs = new URLSearchParams(location.search);
 let orderRequest = 0;
@@ -20,11 +21,27 @@ Object.assign(ui, {
   },
 });
 
+const TABS = ['home', 'order', 'managers', 'stock'];
+// ?life=1 — сразу раскрыть «Вторую жизнь остатка» у детали из ссылки
+st.lifeOpen = qs.get('life') === '1';
+
 async function init() {
   st.S = await api.getState();
   ui.refreshPlanState();
   $('#nmat').innerHTML = st.S.materials.map(m => `<option>${m}</option>`).join('');
   initTools();
+  resetHome();
+  // Прямые ссылки ?order=…&part=… открывают деталь сразу; без параметров — главная.
+  // После загрузки файлов или сброса остаёмся в открытом разделе.
+  const open = st.inited && TABS.find(x => !$('#t-' + x).hidden);
+  const view = open || (qs.get('order') || qs.get('part') ? 'order' : TABS.includes(qs.get('view')) ? qs.get('view') : 'home');
+  st.inited = true;
+  st.card = open ? null : st.card;
+  showTab(view);
+  if (view === 'order') await openDefault();
+}
+
+async function openDefault() {
   const ids = new Set(st.S.orders.map(x => x.id)), demo = st.S.demo;
   let saved = null;
   try { saved = localStorage.getItem('ksm.order'); } catch {}
@@ -72,6 +89,7 @@ async function openOrder(id, part) {
   if (request !== orderRequest) return;
   st.card = card;
   try { localStorage.setItem('ksm.order', id); } catch {}
+  if (!$('#t-order').hidden) history.replaceState(null, '', `/?order=${encodeURIComponent(id)}&part=${encodeURIComponent(card.focus)}${st.lifeOpen ? '&life=1' : ''}`);
   st.focus = st.card.focus;
   st.cmp = null;
   renderOrder();
@@ -103,12 +121,24 @@ function renderOrder() {
 }
 
 /* ---------- вкладки ---------- */
-document.querySelectorAll('nav button').forEach(b => (b.onclick = () => {
-  document.querySelectorAll('nav button').forEach(x => (x === b ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current')));
-  ['order', 'managers', 'stock'].forEach(t => ($('#t-' + t).hidden = t !== b.dataset.t));
-  if (b.dataset.t === 'managers') loadManagers();
-  if (b.dataset.t === 'stock') loadStock();
-  focusSection(b.dataset.t);
+function showTab(t) {
+  document.querySelectorAll('.top nav button').forEach(x => (x.dataset.t === t ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current')));
+  TABS.forEach(x => ($('#t-' + x).hidden = x !== t));
+  if (t === 'home') { renderHome(); document.title = 'KSM — остатки стекла'; }
+  else if (t === 'order' && st.card) document.title = `Заказ ${st.card.order} — KSM`;
+  else if (t !== 'order') document.title = t === 'managers' ? 'Менеджеры — KSM' : 'Склад — KSM';
+  if (t === 'managers') loadManagers();
+  if (t === 'stock') loadStock();
+}
+
+document.querySelectorAll('.top nav button').forEach(b => (b.onclick = () => {
+  const t = b.dataset.t;
+  showTab(t);
+  if (t === 'order') {
+    if (st.card) history.replaceState(null, '', `/?order=${encodeURIComponent(st.card.order)}&part=${encodeURIComponent(st.focus)}`);
+    else openDefault();
+  } else history.replaceState(null, '', t === 'home' ? '/' : `/?view=${t}`);
+  focusSection(t);
 }));
 
 // После смены раздела фокус — на заголовок раздела, а не на <main>: иначе браузер обводит рамкой весь экран.
@@ -118,7 +148,7 @@ function focusSection(t) {
 }
 $('#skipLink').onclick = ev => {
   ev.preventDefault();
-  const t = ['order', 'managers', 'stock'].find(x => !$('#t-' + x).hidden) || 'order';
+  const t = TABS.find(x => !$('#t-' + x).hidden) || 'home';
   focusSection(t);
 };
 
@@ -164,7 +194,7 @@ addEventListener('resize', () => {
 });
 
 initOrderPicker(order => {
-  if ($('#t-order').hidden) document.querySelector('nav button[data-t="order"]').click();
+  if ($('#t-order').hidden) showTab('order');
   const demo = st.S.demo;
   openOrder(order, demo?.order === order ? demo.part : null);
 });

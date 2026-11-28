@@ -25,3 +25,4 @@ export const reset = () => call('/api/reset', {});
 export const quickFind = f => call('/api/quick', f);
 export const quickConfirm = f => call('/api/quick/confirm', f);
 export const ask = q => call('/api/ask', { q });
+export const secondLife = part => call(`/api/second_life?part=${encodeURIComponent(part)}`);

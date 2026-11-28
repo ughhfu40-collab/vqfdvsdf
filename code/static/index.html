@@ -3,16 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>KSM — заказ и остатки</title>
+<title>KSM — остатки стекла</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 <a class="skip" href="#main" id="skipLink">Перейти к содержимому</a>
 <header class="top"><div class="top-in">
-  <span class="brand">KSM · остатки стекла</span>
+  <a class="brand" href="/">KSM · остатки стекла</a>
   <nav aria-label="Разделы">
-    <button data-t="order" aria-current="page">Заказ</button>
-    <button data-t="managers">Менеджеры M1–M5</button>
+    <button data-t="home" aria-current="page">Главная</button>
+    <button data-t="order">Заказ</button>
+    <button data-t="managers">Менеджеры</button>
     <button data-t="stock">Склад</button>
   </nav>
   <button class="order-search btn-2" id="orderSearch" type="button" aria-haspopup="dialog">
@@ -37,7 +38,38 @@
 </dialog>
 
 <main id="main" tabindex="-1">
-<section id="t-order" class="stack" aria-labelledby="orderTitle">
+<!-- Главная: что это, одна подтверждённая цифра, два примера, первая неделя -->
+<section id="t-home" class="home" aria-labelledby="homeTitle">
+  <div class="home-hero">
+    <div class="home-copy">
+      <h1 id="homeTitle">Больше заказов из&nbsp;того же стекла</h1>
+      <p class="lead">Рабочее место для КазСтеклоМонтаж. Подберите остаток, проверьте раскрой и ответьте клиенту по каталогу.</p>
+      <div class="cta">
+        <a class="btn" id="openWork" href="/?order=O020&amp;part=P0052">Открыть рабочее место</a>
+        <a href="#rollout" id="howLink">Как внедрить</a>
+      </div>
+      <p class="fact" id="homeFact"></p>
+    </div>
+    <figure class="home-fig" id="homeFig" aria-labelledby="homeFigCap"></figure>
+  </div>
+
+  <nav class="examples" aria-label="Примеры на открытых данных">
+    <a href="/?order=O020&amp;part=P0052" id="exChoice"><span class="ex-t">Сравнить остатки</span><span class="ex-d">O020 · P0052: взять R074 или R101 и что станет с очередью</span></a>
+    <a href="/?order=O028&amp;part=P0075&amp;life=1" id="exLife"><span class="ex-t">Посмотреть, что останется после резки</span><span class="ex-d">O028 · P0075: какой первый рез сохранит другой остаток целым</span></a>
+  </nav>
+
+  <section id="rollout" class="rollout" aria-labelledby="rolloutTitle">
+    <h2 id="rolloutTitle">Первая неделя внедрения</h2>
+    <ol>
+      <li><b>День 1.</b> Один менеджер и один стеллаж. Обмерить остатки, записать материал, размеры и ячейку. Загрузить склад и пробные заказы CSV.</li>
+      <li><b>Дни 2–4.</b> Сверять подбор с тем, что реально лежит на полке. Замерять время обработки заказа. Сверить каталог с актуальным прайсом, ответы ассистента использовать как черновики менеджера.</li>
+      <li><b>День 5.</b> Сравнить время подбора, площадь заказов со склада и число новых листов на сопоставимых заказах. Решить, подключать ли следующий стеллаж.</li>
+    </ol>
+    <p class="cap">Запуск локальный: <code>python3 code/app.py</code> на компьютере менеджера, без облака и платных сервисов. Проект подготовила команда «Котопес» для кейса KSM на хакатоне GENESIS; КазСтеклоМонтаж его не внедряла и не утверждала.</p>
+  </section>
+</section>
+
+<section id="t-order" class="stack" aria-labelledby="orderTitle" hidden>
   <!-- 1. Заказ -->
   <div class="order">
     <div class="order-id">

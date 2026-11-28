@@ -4,7 +4,7 @@
 Запуск:  python3 code/app.py         → http://localhost:8000
 Только стандартная библиотека Python 3.10+. Аккаунты, платные API и GPU не нужны.
 """
-import csv, hashlib, io, json, os, shutil, sys, threading, time, argparse
+import csv, filecmp, hashlib, io, json, os, shutil, sys, threading, time, argparse
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
@@ -15,6 +15,7 @@ from engine import Data, Plan, Packer, solve
 from pricing import Catalog, material_cost, fmt
 from crm import rd, manager_stats, ReturnModel
 from choice import compare, load_validator, validate_plan
+import second_life
 from export import sale_cards, load_buyers
 from assistant import answer as kb_answer
 from csvcheck import parse as parse_csv, CsvError
@@ -400,6 +401,15 @@ class Store:
             raise
         return dict(order=oid, part=pid, remnant=rid, plan_check=self.check)
 
+    def second_life(self, pid):
+        """Предпросмотр «Второй жизни остатка»: ничего не сохраняет и не меняет итоги."""
+        return second_life.analyze(self.d, self.plan, pid, self.reservations, self.validator)
+
+    def open_data(self):
+        """Загружен ли открытый набор кейса (тогда 58,75 % можно подписать как результат на открытых данных)."""
+        return all(filecmp.cmp(os.path.join(STATE, f'{k}.csv'), os.path.join(OPEN, f'{k}_open.csv'), shallow=False)
+                   for k in ('stock', 'orders'))
+
     def ask(self, q):
         q = (q or '').strip()
         if not q:
@@ -489,10 +499,12 @@ class H(BaseHTTPRequestHandler):
                                                orders=[dict(id=k, parts=len(v), material=d.P[v[0]]['material_id'],
                                                             material_names=list(dict.fromkeys(d.mats[d.P[p]['material_id']]['название'] for p in v)),
                                                             covered=sum(1 for p in v if p in s.plan.place)) for k, v in orders.items()],
-                                               materials=list(d.mats), reservations=s.reservations))
+                                               materials=list(d.mats), reservations=s.reservations, open_data=s.open_data()))
                 if u.path == '/api/order':
                     c = s.order_card(q.get('id', ''), q.get('part'))
                     return self.send(200 if c else 404, c or {'error': 'нет такого заказа'})
+                if u.path == '/api/second_life':
+                    return self.send(200, s.second_life(q.get('part', '')))
                 if u.path == '/api/managers':
                     return self.send(200, manager_stats(s.apps))
                 if u.path == '/api/sale_cards':
