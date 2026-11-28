@@ -35,7 +35,7 @@ function priceBlock(f) {
       <dt>Формула</dt><dd>${f.size[0]}${NBSP}×${NBSP}${f.size[1]}${NBSP}мм = ${fm2(q.area_m2)}${NBSP}м² × ${fmt(q.tariff)}${NBSP}₸ = <b>${fmt(q.price)}${NBSP}₸</b></dd>
       <dt>Источник</dt><dd>ksm_knowledge_base.json, прайс KSM от 27.10.2026. Окончательную цену подтверждает менеджер.</dd></dl>`
     : `<p>${esc(q.note)}</p><p class="cap">${esc(q.rule)}</p>`;
-  return `<details class="client-price" id="priceDetails"><summary><span>Цена клиенту, предварительно</span> ${value} <span class="how">Откуда взялась цена?</span></summary>
+  return `<details class="quote" id="priceDetails"><summary><span class="q-label">Цена для клиента<small>предварительно, по каталогу KSM</small></span> ${value} <span class="how">Как посчитано</span></summary>
     <div class="calc">${client}
     <p class="cap">Не путать с «Ценой выбора»: стоимость замещённого материала для KSM — ${fm2(k.area_m2)}${NBSP}м² × ${fmt(k.tariff)}${NBSP}₸ (materials.csv) = ${fmt(k.cost)}${NBSP}₸. Это не цена клиенту и не прибыль.</p></div></details>`;
 }
@@ -46,12 +46,12 @@ export function renderAction() {
   if (res) {
     main = res.status === 'used'
       ? `<p class="ok-line">Остаток ${res.remnant} списан под заказ ${res.order}</p><p class="cap">${esc(res.used_at || '')}</p>`
-      : `<p class="ok-line">Остаток ${res.remnant} зарезервирован под заказ ${res.order}</p>
+      : `<p class="ok-line"><span class="step-n" aria-hidden="true">1</span>Остаток ${res.remnant} зарезервирован под заказ ${res.order}</p>
         <p class="cap">${esc(res.at)}. Остаток убран из продажи и из предложений для других заказов.</p>
         <div class="reserved"><button class="btn-2" id="useBtn">Списать ${res.remnant} после раскроя</button><button class="linkbtn" id="unBtn">Снять резерв</button></div>`;
   } else if (tgt) {
     const place = (f.candidates.find(c => c.id === tgt.rid) || {}).place || '';
-    main = `<div class="btn-row"><button class="btn" id="pickBtn">Зарезервировать ${tgt.rid}</button><span class="place">${esc(place)}</span></div>
+    main = `<div class="btn-row"><button class="btn btn-lg" id="pickBtn">Зарезервировать ${tgt.rid}</button><span class="place"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4h16v16H4zM4 10h16M4 16h16"/></svg>${esc(place)}</span></div>
       <p class="cap">До нажатия склад не меняется.</p>`;
   } else {
     main = `<p>Остатка нет — режем из нового листа.</p>`;
@@ -92,12 +92,12 @@ export function renderAfter() {
   const offer = card.offer
     ? `предложите остаток ${card.offer.remnant_id} — ${esc(card.offer.title.replace('Остаток: ', ''))}, ${fmt(card.offer.price_tg)}${NBSP}₸.`
     : `напомните о стекле «${esc(r.group)}».`;
-  el.innerHTML = `<div><h2 id="afterTitle">Ответ клиенту</h2><p class="answer">${esc(card.client_answer)}</p>
-    <button class="btn-2" id="copyBtn">Скопировать ответ</button> <span class="cap" id="copyMsg" role="status"></span></div>
-  <div><h2>Напоминание</h2>${c
-    ? `<p style="margin-block-start:var(--s2)">Напишите клиенту <b>${c.client}</b> (${esc(c.type)}, ведёт ${c.manager}): ${offer}</p>
-    <p class="cap" style="margin-block-start:var(--s2)">Почему он: последняя заявка ${c.app} в группе «${esc(r.group)}», как и деталь ${f.part}; модель оценивает возврат в течение 60 дней в ${Math.round(c.score * 100)}${NBSP}%. Главное: ${c.reasons.map(esc).join(', ')}.</p>`
-    : '<p class="muted" style="margin-block-start:var(--s2)">В истории заявок нет клиентов этой группы товаров.</p>'}</div>`;
+  el.innerHTML = `<div class="after-step"><h2 id="afterTitle"><span class="step-n" aria-hidden="true">2</span>Ответ клиенту</h2><p class="answer">${esc(card.client_answer)}</p>
+    <div class="btn-row"><button class="btn-2" id="copyBtn">Скопировать ответ</button><span class="cap" id="copyMsg" role="status"></span></div></div>
+  <div class="after-step"><h2><span class="step-n" aria-hidden="true">3</span>Напоминание</h2>${c
+    ? `<p>Напишите клиенту <b>${c.client}</b> (${esc(c.type)}, ведёт ${c.manager}): ${offer}</p>
+    <p class="cap">Почему он: последняя заявка ${c.app} в группе «${esc(r.group)}», как и деталь ${f.part}; модель оценивает возврат в течение 60 дней в ${Math.round(c.score * 100)}${NBSP}%. Главное: ${c.reasons.map(esc).join(', ')}.</p>`
+    : '<p class="muted">В истории заявок нет клиентов этой группы товаров.</p>'}</div>`;
   $('#copyBtn').onclick = async () => {
     try { await navigator.clipboard.writeText(card.client_answer); $('#copyMsg').textContent = 'Скопировано'; }
     catch { $('#copyMsg').textContent = 'Выделите текст и скопируйте вручную'; }

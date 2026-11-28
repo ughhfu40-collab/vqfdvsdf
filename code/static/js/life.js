@@ -12,7 +12,7 @@ function cutScheme(r, v, scale, id) {
   const w = Math.round(W * scale), h = Math.round(H * scale), fs = 12.5 * k;
   const b = v.best;
   let s = `<svg width="${w}" height="${h}" viewBox="0 0 ${W} ${H}" aria-hidden="true">`;
-  s += `<rect x="0" y="0" width="${W}" height="${H}" fill="var(--glass)" stroke="var(--ink-2)" stroke-width="${1.5 * k}"/>`;
+  s += `<rect x="0" y="0" width="${W}" height="${H}" fill="var(--glass-2)" stroke="var(--ink-2)" stroke-width="${1.5 * k}"/>`;
   s += `<rect x="${px}" y="${py}" width="${pw}" height="${ph}" fill="var(--part)" stroke="var(--ink)" stroke-width="${k}"/>`;
   if (pw > fs * 5 && ph > fs * 1.6) s += `<text x="${px + pw / 2}" y="${py + ph / 2 + fs * 0.35}" text-anchor="middle" fill="var(--ink)" style="font-size:${fs}px;font-weight:600">${esc(r.part)}</text>`;
   v.pieces.forEach((pc, i) => {
@@ -54,13 +54,15 @@ function body(r) {
   const avail = Math.max(pw < 560 ? pw - 40 : pw / 2 - 28, 130); // на узком экране варианты друг под другом
   const scale = Math.min(avail / W, 150 / H, 0.3);
   const best = r.variants.find(v => v.key === r.better);
-  const tag = v => (r.better === v.key ? ' <span class="better">лучше</span>' : '');
-  const cols = r.variants.map(v => `<div class="life-var"><h4>${esc(v.title)}${tag(v)}</h4>
+  const verdictOf = v => !v.best ? '<span class="lv-no">ничего не даёт</span>'
+    : v.best.kind === 'save' ? `<span class="lv-yes">сохраняет ${esc(v.best.saved)}</span>` : `<span class="lv-yes">закрывает ${esc(v.best.part)}</span>`;
+  const cols = r.variants.map(v => `<div class="life-var${r.better === v.key ? ' is-better' : ''}"><h4>${esc(v.title)} ${verdictOf(v)}</h4>
       ${cutScheme(r, v, scale, v.key)}${variantText(r, v)}</div>`).join('');
   const b = best?.best || r.variants.find(v => v.best)?.best;
   const tight = b
     ? (Math.min(...b.slack) === 0
-      ? `<p class="life-warn">Посадка ровно в размер: если эта сторона куска после реза будет ${b.fails_at}${NBSP}мм вместо ${b.min_side}, ${esc(b.part)} уже не поместится. Сначала обмер.</p>`
+      ? `<div class="life-warn"><b>Посадка ровно в размер — сначала обмер</b>
+          <span class="edge"><span class="edge-ok">${b.min_side}${NBSP}мм — ${esc(b.part)} входит</span><span class="edge-no">${b.fails_at}${NBSP}мм — уже не входит</span></span></div>`
       : `<p class="cap">Запас по самой узкой стороне — ${Math.min(...b.slack)}${NBSP}мм.</p>`)
     : '';
   const val = b?.validate
@@ -71,7 +73,7 @@ function body(r) {
   const shown = st.view === 'compare' && st.cmp?.views?.[st.sel]?.[r.remnant.id];
   const same = b && shown && shown.parts.some(p => p.part === b.part)
     ? `<p class="cap">В плане сравнения выше решатель тоже ставит ${esc(b.part)} на ${esc(r.remnant.id)} рядом с ${esc(r.part)} — это тот же кусок.</p>` : '';
-  return `<p class="life-head">${esc(r.headline)}</p>
+  return `<p class="preview-tag">Предпросмотр · склад не меняется</p><p class="life-head">${esc(r.headline)}</p>
     <p class="cap">По проверенному плану ${esc(r.part)} ${dims(r.size)}${NBSP}мм режется одна из ${esc(r.remnant.id)} ${dims(r.remnant.size)}${NBSP}мм (${esc(r.remnant.place)}). Обрезь ${r.trim}${NBSP}мм по краям, рез ${r.kerf}${NBSP}мм; у нового куска снова обрезь ${r.trim}${NBSP}мм.</p>
     ${verdict}<div class="life-vars">${cols}</div>${tight}${same}
     <ul class="note">${val}<li>Предпросмотр: склад, резервы, план и итоги не меняются. После резки обмерьте кусок и внесите его во вкладке «Склад».</li></ul>`;

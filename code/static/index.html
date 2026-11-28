@@ -40,32 +40,49 @@
 <main id="main" tabindex="-1">
 <!-- Главная: что это, одна подтверждённая цифра, два примера, первая неделя -->
 <section id="t-home" class="home" aria-labelledby="homeTitle">
-  <div class="home-hero">
-    <div class="home-copy">
-      <h1 id="homeTitle">Больше заказов из&nbsp;того же стекла</h1>
-      <p class="lead">Рабочее место для КазСтеклоМонтаж. Подберите остаток, проверьте раскрой и ответьте клиенту по каталогу.</p>
-      <div class="cta">
-        <a class="btn" id="openWork" href="/?order=O020&amp;part=P0052">Открыть рабочее место</a>
-        <a href="#rollout" id="howLink">Как внедрить</a>
+  <div class="hero">
+    <div class="hero-in">
+      <div class="hero-copy">
+        <p class="kicker">KSM · КазСтеклоМонтаж · рабочее место менеджера</p>
+        <h1 id="homeTitle">Больше заказов из&nbsp;того&nbsp;же стекла</h1>
+        <p class="lead">Менеджер открывает заказ и сразу видит, какой остаток со склада взять, где он лежит и сколько стоит деталь для клиента.</p>
+        <div class="cta">
+          <a class="btn btn-lg" id="openWork" href="/?order=O020&amp;part=P0052">Открыть рабочее место</a>
+          <a class="hero-link" href="#rollout" id="howLink">Как внедрить</a>
+        </div>
       </div>
-      <p class="fact" id="homeFact"></p>
+      <figure class="hero-fig" id="homeFig" aria-labelledby="homeFigCap"></figure>
     </div>
-    <figure class="home-fig" id="homeFig" aria-labelledby="homeFigCap"></figure>
   </div>
 
-  <nav class="examples" aria-label="Примеры на открытых данных">
-    <a href="/?order=O020&amp;part=P0052" id="exChoice"><span class="ex-t">Сравнить остатки</span><span class="ex-d">O020 · P0052: взять R074 или R101 и что станет с очередью</span></a>
-    <a href="/?order=O028&amp;part=P0075&amp;life=1" id="exLife"><span class="ex-t">Посмотреть, что останется после резки</span><span class="ex-d">O028 · P0075: какой первый рез сохранит другой остаток целым</span></a>
-  </nav>
+  <div class="metric" id="homeFact"></div>
+
+  <section class="examples" aria-labelledby="exTitle">
+    <h2 id="exTitle" class="sect-title">Две функции на реальных заказах</h2>
+    <div class="ex-grid">
+      <a href="/?order=O020&amp;part=P0052" id="exChoice" class="ex">
+        <span class="ex-ref">O020 · P0052</span>
+        <span class="ex-t">Цена выбора</span>
+        <span class="ex-d">Деталь входит в R074 и R101. Видно, какой выбор оставляет склад другим заказам и сколько это в тенге.</span>
+        <span class="ex-go">Открыть пример</span>
+      </a>
+      <a href="/?order=O028&amp;part=P0075&amp;life=1" id="exLife" class="ex">
+        <span class="ex-ref">O028 · P0075</span>
+        <span class="ex-t">Вторая жизнь остатка</span>
+        <span class="ex-d">Какой первый рез оставит кусок, в который войдёт деталь другого заказа, — и целый остаток на полке.</span>
+        <span class="ex-go">Открыть пример</span>
+      </a>
+    </div>
+  </section>
 
   <section id="rollout" class="rollout" aria-labelledby="rolloutTitle">
-    <h2 id="rolloutTitle">Первая неделя внедрения</h2>
-    <ol>
-      <li><b>День 1.</b> Один менеджер и один стеллаж. Обмерить остатки, записать материал, размеры и ячейку. Загрузить склад и пробные заказы CSV.</li>
-      <li><b>Дни 2–4.</b> Сверять подбор с тем, что реально лежит на полке. Замерять время обработки заказа. Сверить каталог с актуальным прайсом, ответы ассистента использовать как черновики менеджера.</li>
-      <li><b>День 5.</b> Сравнить время подбора, площадь заказов со склада и число новых листов на сопоставимых заказах. Решить, подключать ли следующий стеллаж.</li>
+    <h2 id="rolloutTitle" class="sect-title">Первая неделя внедрения</h2>
+    <ol class="steps">
+      <li><span class="step-when">День 1</span><b>Один менеджер, один стеллаж</b><span>Обмерить остатки: материал, размеры, ячейка. Загрузить склад и пробные заказы CSV.</span><span class="step-out">Итог: склад стеллажа в системе</span></li>
+      <li><span class="step-when">Дни 2–4</span><b>Работа по экрану</b><span>Сверять подбор с тем, что лежит на полке, замерять время на заказ. Сверить каталог с прайсом; ответы ассистента — черновики менеджера.</span><span class="step-out">Итог: время и площадь со склада по каждому заказу</span></li>
+      <li><span class="step-when">День 5</span><b>Решение</b><span>Сравнить время подбора, площадь со склада и число новых листов на сопоставимых заказах.</span><span class="step-out">Итог: подключать ли следующий стеллаж</span></li>
     </ol>
-    <p class="cap">Запуск локальный: <code>python3 code/app.py</code> на компьютере менеджера, без облака и платных сервисов. Проект подготовила команда «Котопес» для кейса KSM на хакатоне GENESIS; КазСтеклоМонтаж его не внедряла и не утверждала.</p>
+    <p class="fine">Запуск локальный: <code>python3 code/app.py</code> на компьютере менеджера, без облака и платных сервисов. Проект подготовила команда «Котопес» для кейса KSM на хакатоне GENESIS; КазСтеклоМонтаж его не внедряла и не утверждала.</p>
   </section>
 </section>
 
@@ -76,10 +93,10 @@
       <h1 id="orderTitle">Заказ</h1>
       <p class="order-meta" id="orderMeta"></p>
     </div>
-    <details id="partPicker" class="part-picker" hidden>
-      <summary id="partPickerTitle">Детали заказа</summary>
+    <div id="partPicker" class="part-picker" hidden>
+      <span id="partPickerTitle" class="parts-label">Детали заказа</span>
       <div class="parts" id="parts" role="group" aria-label="Детали заказа"></div>
-    </details>
+    </div>
   </div>
 
   <!-- Решение справа (на узком экране первым), схема текущего плана слева -->
@@ -95,21 +112,21 @@
   <section class="panel after" id="after" aria-label="Ответ клиенту и напоминание" hidden></section>
 
   <!-- Сценарий ТЗ: новая деталь и вопрос клиента -->
-  <section class="tools" aria-label="Новая деталь и вопрос клиента">
-    <details class="panel">
+  <section class="tools" aria-label="Другие задачи по заказу">
+    <details class="tool">
       <summary>Новая деталь</summary>
-      <form class="form-row" id="qpForm" style="margin-block-start:var(--s2)">
+      <form class="form-row" id="qpForm">
         <label>Материал<select id="qpMat" name="material_id"></select></label>
-        <label>Длина, мм<input id="qpL" name="L" type="number" inputmode="numeric" min="1" required placeholder="900" style="inline-size:6.5rem"></label>
-        <label>Ширина, мм<input id="qpW" name="W" type="number" inputmode="numeric" min="1" required placeholder="670" style="inline-size:6.5rem"></label>
+        <label>Длина, мм<input id="qpL" name="L" type="number" inputmode="numeric" min="1" required placeholder="900" class="num-in"></label>
+        <label>Ширина, мм<input id="qpW" name="W" type="number" inputmode="numeric" min="1" required placeholder="670" class="num-in"></label>
         <label class="inline"><input id="qpPrem" type="checkbox"> Премиум</label>
         <button class="btn-2" type="submit">Подобрать остаток</button>
       </form>
       <div id="qpOut" role="status" aria-live="polite"></div>
     </details>
-    <details class="panel">
+    <details class="tool">
       <summary>Вопрос клиента</summary>
-      <form class="form-row" id="askForm" style="margin-block-start:var(--s2)">
+      <form class="form-row" id="askForm">
         <label class="grow">Вопрос<input id="askQ" type="text" required placeholder="Сколько стоит стекло 6 мм 1200×800 мм?"></label>
         <button class="btn-2" type="submit">Ответить по каталогу</button>
       </form>
@@ -118,34 +135,48 @@
   </section>
 </section>
 
-<section id="t-managers" class="panel" hidden aria-labelledby="mgrTitle">
-  <h2 id="mgrTitle">Проверка менеджеров</h2>
-  <p class="cap" style="margin-block:var(--s2) var(--s3)">По файлу заявок applications_open.csv.</p>
-  <div id="mgr"></div>
-  <p class="note">Конверсия — доля заявок, закончившихся продажей. Средний чек — средняя сумма проданных заявок. Повторные — заявки клиентов, у которых уже были заявки. Вернувшиеся — клиент оставил новую заявку в течение 60 дней.</p>
+<section id="t-managers" class="page" hidden aria-labelledby="mgrTitle">
+  <header class="page-head">
+    <h1 id="mgrTitle">Проверка менеджеров</h1>
+    <p class="sub">Показатели M1–M5 по файлу заявок applications_open.csv.</p>
+  </header>
+  <div class="table-wrap" id="mgr" tabindex="0" role="region" aria-label="Таблица показателей менеджеров"></div>
+  <p class="fine">Конверсия — доля заявок, закончившихся продажей. Средний чек — средняя сумма проданных заявок. Повторные — заявки клиентов, у которых уже были заявки. Вернувшиеся — клиент оставил новую заявку в течение 60 дней.</p>
 </section>
 
-<section id="t-stock" class="stack" hidden>
-  <div class="panel"><h2>Добавить остаток</h2>
-    <div class="form-row" style="margin-block-start:var(--s3)">
+<section id="t-stock" class="page" hidden aria-labelledby="stockTitle">
+  <header class="page-head">
+    <h1 id="stockTitle">Склад</h1>
+    <p class="sub" id="planState"></p>
+  </header>
+  <section class="block" aria-labelledby="upTitle">
+    <h2 id="upTitle">Загрузить свои файлы</h2>
+    <p class="sub">CSV склада или заказов в формате кейса. Файл проверяется до записи: при ошибке прежние данные остаются.</p>
+    <div class="form-row">
+      <label>Что загружаем<select id="upKind"><option value="stock">Склад (stock*.csv)</option><option value="orders">Заказы (orders*.csv)</option></select></label>
+      <label>Файл CSV<input type="file" id="upFile" accept=".csv"></label>
+      <button class="btn" id="upBtn">Загрузить и пересчитать</button>
+    </div>
+    <p id="upMsg" class="msg" role="status"></p>
+    <p class="fine">Пересчёт раскроя — около 20 секунд. <a href="/api/solution.csv">Скачать текущий solution.csv</a> · <button class="linkbtn" id="resetBtn">Вернуть открытый набор</button></p>
+  </section>
+  <section class="block" aria-labelledby="addTitle">
+    <h2 id="addTitle">Добавить остаток после обмера</h2>
+    <div class="form-row">
       <label>Материал<select id="nmat"></select></label>
-      <label>Длина, мм<input id="nl" type="number" inputmode="numeric" value="800" style="inline-size:7rem"></label>
-      <label>Ширина, мм<input id="nw" type="number" inputmode="numeric" value="600" style="inline-size:7rem"></label>
+      <label>Длина, мм<input id="nl" type="number" inputmode="numeric" value="800" class="num-in"></label>
+      <label>Ширина, мм<input id="nw" type="number" inputmode="numeric" value="600" class="num-in"></label>
       <label>Стеллаж и ячейка<input id="npl" placeholder="Стеллаж A, ячейка 41"></label>
       <label class="inline"><input id="nd" type="checkbox"> С дефектом</label>
       <button class="btn-2" id="addBtn">Добавить остаток</button>
-    </div><p id="addMsg" class="cap" role="status" style="margin-block-start:var(--s2)"></p></div>
-  <div class="panel"><h2>Загрузить свои файлы</h2>
-    <div class="form-row" style="margin-block-start:var(--s3)">
-      <label>Файл<select id="upKind"><option value="stock">Склад (stock*.csv)</option><option value="orders">Заказы (orders*.csv)</option></select></label>
-      <label>CSV<input type="file" id="upFile" accept=".csv"></label>
-      <button class="btn-2" id="upBtn">Загрузить и пересчитать</button>
-      <button class="linkbtn" id="resetBtn">Вернуть открытый набор</button>
     </div>
-    <p id="upMsg" class="cap" role="status" style="margin-block-start:var(--s2)"></p>
-    <p class="note">Пересчёт раскроя занимает около 20 секунд. Текущий проверенный план: <a href="/api/solution.csv">скачать solution.csv</a>.</p>
-    <p class="note" id="planState"></p></div>
-  <div class="panel"><h2>Остатки на продажу</h2><p class="cap" style="margin-block:var(--s1) var(--s3)">Не вошли в раскрой и не зарезервированы.</p><div id="cards"></div></div>
+    <p id="addMsg" class="msg" role="status"></p>
+  </section>
+  <section class="block" aria-labelledby="cardsTitle">
+    <h2 id="cardsTitle">Остатки на продажу</h2>
+    <p class="sub">Не вошли в раскрой и не зарезервированы. Цена — 50 % нового куска.</p>
+    <div class="table-wrap" id="cards" tabindex="0" role="region" aria-label="Остатки на продажу"></div>
+  </section>
 </section>
 </main>
 

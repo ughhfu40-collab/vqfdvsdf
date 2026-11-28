@@ -24,7 +24,7 @@ export function scheme(r, o = {}) {
   const suffix = `${o.id}-${encodeURIComponent(r.id)}`;
   const pid = `h-${suffix}`;
   let s = `<svg width="${w}" height="${h}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="cap-${suffix}">${hatch(k, pid)}`;
-  s += `<rect x="0" y="0" width="${W}" height="${H}" fill="var(--glass)" stroke="var(--ink-2)" stroke-width="${1.5 * k}"/>`;
+  s += `<rect x="0" y="0" width="${W}" height="${H}" fill="var(--glass-2)" stroke="var(--ink-2)" stroke-width="${1.5 * k}"/>`;
   s += `<rect x="5" y="5" width="${W - 10}" height="${H - 10}" fill="none" stroke="var(--ink-2)" stroke-dasharray="${4 * k} ${3 * k}" stroke-width="${k}"/>`;
   for (const p of r.parts) {
     const [pw, ph] = p.size, pw2 = p.rot ? ph : pw, ph2 = p.rot ? pw : ph;
@@ -74,7 +74,7 @@ function setScale(groups) {
 const scaleOne = r => (SCALE = Math.min(0.34, schemeH() / r.size[1], (planWidth() - 8) / r.size[0]));
 
 function loading(text) {
-  $('#choice').innerHTML = `<p class="eyebrow">Цена выбора</p><h2 id="choiceTitle">${text}</h2>`;
+  $('#choice').innerHTML = `<p class="eyebrow">Цена выбора · какой остаток взять</p><h2 id="choiceTitle">${text}</h2>`;
   $('#plan').innerHTML = '';
   $('#workspace').classList.remove('no-plan');
 }
@@ -153,14 +153,14 @@ export function renderChoice() {
 
   if (st.view === 'none') {
     ws.classList.add('no-plan');
-    el.innerHTML = `<p class="eyebrow">Цена выбора</p><h2 id="choiceTitle">Режем из нового листа</h2>
+    el.innerHTML = `<p class="eyebrow">Цена выбора · какой остаток взять</p><h2 id="choiceTitle">Режем из нового листа</h2>
       <p class="why">Подходящих остатков на складе нет: деталь ${esc(f.part)} режем из нового листа 3210${NBSP}×${NBSP}2250${NBSP}мм. Сравнивать нечего.</p>`;
     plan.innerHTML = '';
     return;
   }
   if (st.view === 'one') {
     const r = f.baseline || f.candidates[0];
-    el.innerHTML = `<p class="eyebrow">Цена выбора</p><h2 id="choiceTitle">Берём ${esc(r.id)}</h2>
+    el.innerHTML = `<p class="eyebrow">Цена выбора · какой остаток взять</p><h2 id="choiceTitle">Берём ${esc(r.id)}</h2>
       <p class="why">Деталь ${esc(f.part)} помещается только в остаток ${esc(r.id)} — сравнивать не с чем.</p>`;
     scaleOne(r);
     plan.innerHTML = `<div class="schemes">${scheme(r, { focus: f.part, id: 'one', place: false })}</div>${lifeBlock()}`;
@@ -169,7 +169,7 @@ export function renderChoice() {
   }
   if (cmp.status === 'unavailable') {
     const b = f.baseline;
-    el.innerHTML = `<p class="eyebrow">Цена выбора</p><h2 id="choiceTitle">Сравнить не удалось</h2>
+    el.innerHTML = `<p class="eyebrow">Цена выбора · какой остаток взять</p><h2 id="choiceTitle">Сравнить не удалось</h2>
       <div class="notice" role="alert"><p>${esc(cmp.reason)}</p>
       <p>Действует ранее проверенный план: ${pct(S.plan_check.coverage)} площади со склада, ошибок ${S.plan_check.errors}.</p></div>`;
     if (b) scaleOne(b);
@@ -202,14 +202,14 @@ export function renderChoice() {
     : isRec ? `больше замещённого материала, чем при выборе ${esc(vs)}`
       : `меньше замещённого материала, чем при выборе ${esc(vs)}`;
   const sw = `<div class="switch" role="group" aria-label="План раскроя">${variants.map(v =>
-    `<button type="button" data-v="${v}" aria-pressed="${v === sel}">${esc(cmp[v])}${v === rec ? '<span class="rec"> · рекомендуем</span>' : ''}</button>`).join('')}</div>`;
+    `<button type="button" data-v="${v}" aria-pressed="${v === sel}"><span class="sw-id">${esc(cmp[v])}</span>${v === rec ? '<span class="rec">рекомендуем</span>' : ''}</button>`).join('')}</div>`;
 
-  el.innerHTML = `<p class="eyebrow">Цена выбора</p>
+  el.innerHTML = `<p class="eyebrow">Цена выбора · какой остаток взять</p>
     <h2 id="choiceTitle">${title}</h2>
     ${sw}
-    <div class="delta${!isRec ? ' neutral' : ''}"><span class="money">${sign}${fmt(amount)}${NBSP}₸</span><span class="money-note">${note}</span></div>
     <p class="why">${reason(cmp, sel)}</p>
-    <section class="impact" aria-labelledby="impactTitle"><h3 id="impactTitle">Очередь при выборе ${esc(cmp[sel])}</h3>${effects(cmp, sel)}</section>`;
+    <div class="delta${!isRec ? ' neutral' : ''}"><span class="delta-label">Разница по материалу для KSM</span><span class="money">${sign}${fmt(amount)}${NBSP}₸</span><span class="money-note">${note}</span></div>
+    <section class="impact" aria-labelledby="impactTitle"><h3 id="impactTitle">Что будет с другими заказами</h3>${effects(cmp, sel)}</section>`;
 
   const proof = variants.map(v => {
     const x = cmp.validation[v];

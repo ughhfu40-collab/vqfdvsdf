@@ -71,7 +71,6 @@ function renderEmpty() {
 async function openOrder(id, part) {
   const request = ++orderRequest;
   st.card = null;
-  $('#partPicker').open = false;
   $('#partPicker').hidden = true;
   $('#after').hidden = true;
   $('#action').hidden = true;
@@ -112,14 +111,14 @@ async function openOrder(id, part) {
 
 function renderOrder() {
   const f = cur(), { card } = st;
-  $('#orderTitle').textContent = `Заказ ${card.order} · ${f.part}`;
-  $('#orderMeta').innerHTML = `<b>${esc(f.material_name)}</b> · ${sz(f.size)} · ${esc(f.type)}${f.premium ? ' · премиум' : ''}${f.tempered ? ' · калёное, подходит только остаток того же размера ±2 мм' : ''}`;
+  $('#orderTitle').innerHTML = `<span class="o-num">Заказ ${esc(card.order)}</span> <span class="o-part">${esc(f.part)}</span>`;
+  $('#orderMeta').innerHTML = `<b>${esc(f.material_name)}</b><span class="o-size">${sz(f.size)}</span><span>${esc(f.type)}${f.premium ? ' · премиум' : ''}</span>${f.tempered ? '<span>калёное: подходит только остаток того же размера ±2 мм</span>' : ''}`;
   document.title = `Заказ ${card.order} — KSM`;
   $('#partPicker').hidden = card.parts.length < 2;
-  $('#partPickerTitle').textContent = `Детали заказа · ${card.parts.length}`;
+  $('#partPickerTitle').textContent = `Все детали заказа (${card.parts.length})`;
   $('#parts').innerHTML = card.parts.map(p =>
-    `<button aria-pressed="${p.part === st.focus}" data-p="${esc(p.part)}">${esc(p.part)} · ${p.size[0]}×${p.size[1]}` +
-    `<span>${p.baseline ? 'со склада, ' + esc(p.baseline.id) : 'новый лист'}</span><span class="sr">${esc(p.material_name)}</span></button>`).join('');
+    `<button aria-pressed="${p.part === st.focus}" data-p="${esc(p.part)}" title="${esc(p.material_name)}, ${p.size[0]}×${p.size[1]} мм">${esc(p.part)}` +
+    `<span>${p.baseline ? esc(p.baseline.id) : 'новый лист'}</span><span class="sr">${esc(p.material_name)}, ${p.size[0]}×${p.size[1]} мм</span></button>`).join('');
   $('#parts').querySelectorAll('button').forEach(b => (b.onclick = () => openOrder(card.order, b.dataset.p)));
 }
 
@@ -167,26 +166,33 @@ async function loadStock() {
     `<tr><th scope="row">${x.remnant_id}</th><td>${esc(x.title.replace('Остаток: ', ''))}</td><td>${fmt(x.price_tg)}${NBSP}₸</td><td>${esc(x.description)}${x.top3_buyers ? '' : '<br><span class="cap">Покупатели не указаны: добавьте buyers_top50.csv в корень проекта.</span>'}</td></tr>`).join('')}</tbody></table>`;
 }
 
+// Сообщение под формой: kind = busy | ok | err (цвет и иконка — в CSS)
+function msg(sel, text, kind) {
+  const el = $(sel);
+  el.textContent = text;
+  el.dataset.kind = kind || '';
+}
+
 $('#addBtn').onclick = async () => {
-  $('#addMsg').textContent = 'Добавляю и пересчитываю раскрой…';
+  msg('#addMsg', 'Добавляю и пересчитываю раскрой…', 'busy');
   try {
     const r = await api.addRemnant({ material_id: $('#nmat').value, 'длина_мм': $('#nl').value, 'ширина_мм': $('#nw').value, 'место': $('#npl').value, 'дефект': $('#nd').checked ? '1' : '0' });
-    $('#addMsg').textContent = `Остаток ${r.remnant_id} добавлен, раскрой пересчитан.`;
+    msg('#addMsg', `Остаток ${r.remnant_id} добавлен, раскрой пересчитан.`, 'ok');
     st.S = await api.getState(); ui.refreshPlanState(); loadStock();
-  } catch (e) { $('#addMsg').textContent = `Не удалось добавить: ${e.message}`; }
+  } catch (e) { msg('#addMsg', `Не удалось добавить: ${e.message}`, 'err'); }
 };
 $('#upBtn').onclick = async () => {
   const f = $('#upFile').files[0];
-  if (!f) { $('#upMsg').textContent = 'Выберите CSV-файл.'; return; }
-  $('#upMsg').textContent = 'Загружаю и пересчитываю…';
-  try { const r = await api.upload($('#upKind').value, await f.text()); $('#upMsg').textContent = `Загружено строк: ${r.rows}. Раскрой пересчитан.` + (r.dropped_reservations.length ? ` Сняты резервы деталей, которых нет в новом файле: ${r.dropped_reservations.join(', ')}.` : ''); init(); }
-  catch (e) { $('#upMsg').textContent = `Файл не принят: ${e.message}`; }
+  if (!f) { msg('#upMsg', 'Выберите CSV-файл.', 'err'); return; }
+  msg('#upMsg', 'Загружаю и пересчитываю…', 'busy');
+  try { const r = await api.upload($('#upKind').value, await f.text()); msg('#upMsg', `Загружено строк: ${r.rows}. Раскрой пересчитан.` + (r.dropped_reservations.length ? ` Сняты резервы деталей, которых нет в новом файле: ${r.dropped_reservations.join(', ')}.` : ''), 'ok'); init(); }
+  catch (e) { msg('#upMsg', `Файл не принят: ${e.message}`, 'err'); }
 };
 $('#resetBtn').onclick = async () => {
   if (!confirm('Вернуть склад, заказы и резервы к открытому набору? Ваши изменения пропадут.')) return;
-  $('#upMsg').textContent = 'Возвращаю открытый набор…';
+  msg('#upMsg', 'Возвращаю открытый набор…', 'busy');
   await api.reset();
-  $('#upMsg').textContent = 'Открытый набор восстановлен.';
+  msg('#upMsg', 'Открытый набор восстановлен.', 'ok');
   init();
 };
 
