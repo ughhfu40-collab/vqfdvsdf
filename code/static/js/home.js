@@ -28,7 +28,7 @@ function figure(r, width) {
   if (pc) {
     const [x, y, w, h] = pc.rect;
     s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#5d94b3" fill-opacity=".22" stroke="#5d94b3" stroke-width="${2 * k}" stroke-dasharray="${6 * k} ${4 * k}"/>`;
-    s += `<text x="${x + w / 2}" y="${y + h / 2 - fs * 0.2}" text-anchor="middle" fill="#fff" style="font-size:${fs}px;font-weight:650">будущий кусок</text>`;
+    s += `<text x="${x + w / 2}" y="${y + h / 2 - fs * 0.2}" text-anchor="middle" fill="#fff" style="font-size:${fs}px;font-weight:650">${w > fs * 8 ? 'будущий кусок' : 'кусок'}</text>`;
     s += `<text x="${x + w / 2}" y="${y + h / 2 + fs * 1.1}" text-anchor="middle" fill="#d5d9da" style="font-size:${fs}px">${pc.size[0]}×${pc.size[1]}</text>`;
   }
   s += '</svg>';

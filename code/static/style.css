@@ -255,3 +255,5 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
 .life-var svg{max-width:100%;height:auto}
 .life-warn{border-inline-start:3px solid var(--ink);padding-inline-start:var(--s3);font-size:var(--t-cap)}
 @media (max-width:620px){.life-vars{grid-template-columns:minmax(0,1fr)}}
+/* на телефоне шапка в две строки: прокрутка к якорю не должна прятать заголовок под ней */
+@media (max-width:620px){html{scroll-padding-block-start:112px}}
