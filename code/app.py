@@ -16,6 +16,8 @@ from pricing import Catalog, material_cost, fmt
 from crm import rd, manager_stats, ReturnModel
 from choice import compare, load_validator, validate_plan
 from export import sale_cards, load_buyers
+from assistant import answer as kb_answer
+from csvcheck import parse as parse_csv, CsvError
 
 OPEN = os.path.join(ROOT, 'data', 'open')
 STATE = os.environ.get('KSM_STATE', os.path.join(ROOT, 'data', 'state'))
@@ -58,13 +60,30 @@ class Store:
         self.res_path = os.path.join(STATE, 'reservations.json')
         if reset or not os.path.exists(self.res_path):
             json.dump({}, open(self.res_path, 'w'))
+        mats = {m['material_id'] for m in rd(os.path.join(OPEN, 'materials.csv'))}
+        for kind in ('stock', 'orders'):
+            try:
+                parse_csv(kind, open(os.path.join(STATE, f'{kind}.csv'), encoding='utf8').read(), mats)
+            except CsvError as e:
+                raise SystemExit(f'Сохранённый файл data/state/{kind}.csv не проходит проверку: {e} '
+                                 'Запустите с --reset, чтобы вернуть открытый набор.')
         self.cat = Catalog(os.path.join(OPEN, 'ksm_knowledge_base.json'))
         self.apps = rd(os.path.join(OPEN, 'applications_open.csv'))
         self.model = ReturnModel().fit(self.apps)
         self.validator = load_validator()
         self.compare_cache = {}
-        self.demo = json.load(open(os.path.join(ROOT, 'data', 'demo_case.json'), encoding='utf8'))
+        self.demo_cfg = json.load(open(os.path.join(ROOT, 'data', 'demo_case.json'), encoding='utf8'))
         self.reload()
+
+    @property
+    def demo(self):
+        """Демо-случай, только если его деталь и оба остатка есть в текущих данных и допустимы."""
+        dm, d = self.demo_cfg, self.d
+        ok = dm['part'] in d.P and all(r in d.S and d.compatible(dm['part'], r) for r in (dm['A'], dm['B']))
+        return dm if ok else None
+
+    def first_order(self):
+        return self.d.orders[0]['order_id'] if self.d.orders else None
 
     # ------------------------------------------------------------ данные и план
     @property
@@ -120,7 +139,7 @@ class Store:
         q['material_name'] = d.mats[mid]['название']
         q['ksm'] = dict(source='materials.csv', tariff=d.price(mid), unit='тг/м²', area_m2=round(w * hh / 1e6, 4),
                         cost=round(material_cost(w * hh, d.price(mid))),
-                        formula=f"{w} × {hh} мм ÷ 1 000 000 = {w * hh / 1e6:.2f} м² × {fmt(d.price(mid))} тг/м² = {fmt(material_cost(w * hh, d.price(mid)))} ₸".replace('.', ','))
+                        formula=f"{w} × {hh} мм ÷ 1 000 000 = {w * hh / 1e6:.2f} м² × {fmt(d.price(mid))} ₸/м² = {fmt(material_cost(w * hh, d.price(mid)))} ₸".replace('.', ','))
         return q
 
     def reminder(self, mid, offer_rid=None):
@@ -220,6 +239,13 @@ class Store:
                 raise ValueError(f'остаток {rid} уже зарезервирован под заказ {v["order"]}')
         if not d.compatible(pid, rid):
             raise ValueError(f'деталь {pid} не помещается в {rid} по правилам раскроя')
+        old = res.get(pid)
+        if old and old['status'] == 'used':
+            if old['remnant'] == rid:
+                return old  # повторный клик: остаток уже списан, статус сохраняем
+            raise ValueError(f'под деталь {pid} уже списан остаток {old["remnant"]}: выбрать другой нельзя')
+        if old and old['remnant'] == rid:
+            return old  # повторный клик по тому же резерву
         res[pid] = dict(remnant=rid, order=d.order_of[pid], status='reserved', at=time.strftime('%Y-%m-%d %H:%M'))
         self.save_res(res)
         if plan_csv:
@@ -232,6 +258,8 @@ class Store:
         res = self.reservations
         if pid not in res:
             raise ValueError('сначала подтвердите выбор (резерв)')
+        if res[pid]['status'] == 'used':
+            return res[pid]  # повторное списание ничего не меняет
         res[pid]['status'] = 'used'
         res[pid]['used_at'] = time.strftime('%Y-%m-%d %H:%M')
         self.save_res(res)
@@ -245,12 +273,150 @@ class Store:
         self.save_res(res)
         self.reload()
 
+    # ------------------------------------------------------------ новая деталь (сценарий ТЗ) и вопрос клиента
+    def _new_part_fields(self, f):
+        mid = f.get('material_id')
+        if mid not in self.d.mats:
+            raise ValueError('выберите материал из списка')
+        try:
+            L, W = int(f.get('длина_мм')), int(f.get('ширина_мм'))
+        except (TypeError, ValueError):
+            raise ValueError('длина и ширина — целые миллиметры, например 900 и 670')
+        if L <= 0 or W <= 0:
+            raise ValueError('длина и ширина должны быть больше нуля')
+        L, W = max(L, W), min(L, W)
+        return mid, L, W, '1' if str(f.get('премиум')) in ('1', 'true', 'on') else '0'
+
+    def _with_temp_part(self, mid, L, W, prem, pid='__new__', oid='__new__'):
+        row = dict(order_id=oid, part_id=pid, material_id=mid, длина_мм=str(L), ширина_мм=str(W), премиум=prem, тип_изделия='деталь')
+        self.d.P[pid] = row
+        self.d.order_of[pid] = oid
+        return row
+
+    def _drop_temp_part(self, pid='__new__'):
+        self.d.P.pop(pid, None)
+        self.d.order_of.pop(pid, None)
+        self.packer.cache = {k: v for k, v in self.packer.cache.items() if pid not in k[1]}
+
+    def quick_find(self, f):
+        """Подбор остатка под новую деталь при текущем проверенном плане: деталь должна поместиться
+        к уже запланированным деталям остатка. Ничего не записывает."""
+        mid, L, W, prem = self._new_part_fields(f)
+        d, res = self.d, self.reservations
+        busy = {v['remnant'] for v in res.values() if v['status'] == 'used'}
+        self._with_temp_part(mid, L, W, prem)
+        try:
+            opts, displace = [], []
+            reserved = {v['remnant'] for v in res.values()}
+            for rid in d.S:
+                if rid in busy or not d.compatible('__new__', rid):
+                    continue
+                parts = list(self.plan.assign.get(rid, []))
+                pl = self.packer.pack(rid, parts + ['__new__'])
+                if pl is None:
+                    if rid not in reserved:
+                        alone = self.packer.pack(rid, ['__new__'])
+                        if alone is not None:
+                            Wr, Hr = d.rdims(rid)
+                            displace.append(dict(id=rid, place=d.S[rid]['место'], size=[Wr, Hr],
+                                                 lost=[dict(part=p, order=d.order_of[p], size=list(d.dims(p))) for p in parts],
+                                                 lost_m2=round(sum(d.area(p) for p in parts) / 1e6, 3),
+                                                 lost_tg=round(sum(material_cost(d.area(p), d.price(mid)) for p in parts))))
+                    continue
+                Wr, Hr = d.rdims(rid)
+                left = (Wr - 10) * (Hr - 10) - sum(d.area(p) for p in parts) - L * W
+                view = dict(id=rid, place=d.S[rid]['место'], size=[Wr, Hr], defect=d.S[rid]['дефект'] == '1',
+                            parts=[dict(part=('новая' if p == '__new__' else p), order=('новый заказ' if p == '__new__' else d.order_of[p]),
+                                        x=x, y=y, rot=rot, size=list(d.dims(p))) for p, (x, y, rot) in pl.items()],
+                            shared=len(parts), leftover_m2=round(left / 1e6, 3))
+                opts.append(view)
+            opts.sort(key=lambda o: (o['leftover_m2'], o['id']))
+            displace.sort(key=lambda o: (o['lost_m2'], o['id']))
+            q = self.cat.quote_area(d.mats[mid]['название'], L, W, lookup='material')
+            ksm = round(material_cost(L * W, d.price(mid)))
+        finally:
+            self._drop_temp_part()
+        return dict(material_id=mid, material_name=d.mats[mid]['название'], size=[L, W], premium=prem == '1',
+                    status='ok' if opts else 'new', best=opts[0] if opts else None, options=opts[:5], quote=q, ksm_cost=ksm,
+                    displace=displace[:3],
+                    reason=None if opts else 'Подходящего остатка нет: ни один остаток этого материала не вмещает деталь '
+                                             'с обрезью 5 мм и зазором 3 мм рядом с уже запланированными деталями.')
+
+    def quick_confirm(self, f):
+        """Добавляет деталь новым заказом и резервирует выбранный остаток (или оставляет NEW).
+        План меняется только в этом остатке; итог проверяется validate.py, при ошибке всё откатывается."""
+        mid, L, W, prem = self._new_part_fields(f)
+        rid = f.get('remnant') or None
+        d = self.d
+        nums = [int(o['order_id'][1:]) for o in d.orders if o['order_id'][1:].isdigit()]
+        pnums = [int(p[1:]) for p in d.P if p[1:].isdigit()]
+        oid, pid = f'O{(max(nums) if nums else 0) + 1:03d}', f'P{(max(pnums) if pnums else 0) + 1:04d}'
+        orders_p = os.path.join(STATE, 'orders.csv')
+        backup = {p: open(p, 'rb').read() for p in (orders_p, self.res_path)}
+        try:
+            self._with_temp_part(mid, L, W, prem, pid, oid)
+            assign = {r: list(v) for r, v in self.plan.assign.items()}
+            place = dict(self.plan.place)
+            if rid:
+                if rid not in d.S or not d.compatible(pid, rid):
+                    raise ValueError(f'деталь не помещается в {rid} по правилам раскроя')
+                if any(v['remnant'] == rid and v['status'] == 'used' for v in self.reservations.values()):
+                    raise ValueError(f'остаток {rid} уже списан')
+                pl = self.packer.pack(rid, assign.get(rid, []) + [pid])
+                if pl is None and str(f.get('displace')) in ('1', 'true'):
+                    if any(v['remnant'] == rid for v in self.reservations.values()):
+                        raise ValueError(f'остаток {rid} зарезервирован под другой заказ')
+                    for p in assign.get(rid, []):
+                        place.pop(p, None)          # вытесненные детали уходят на новый лист
+                    assign[rid] = []
+                    pl = self.packer.pack(rid, [pid])
+                if pl is None:
+                    raise ValueError(f'деталь не помещается в {rid} рядом с запланированными деталями — подберите заново')
+                assign[rid] = list(pl)
+                for p, (x, y, rot) in pl.items():
+                    place[p] = (rid, x, y, rot)
+            text = open(orders_p, encoding='utf8').read()
+            with open(orders_p, 'a', encoding='utf8', newline='') as fh:
+                if not text.endswith('\n'):
+                    fh.write('\n')
+                csv.writer(fh).writerow([oid, pid, mid, L, W, prem, 'деталь'])
+            if rid:
+                res = self.reservations
+                res[pid] = dict(remnant=rid, order=oid, status='reserved', at=time.strftime('%Y-%m-%d %H:%M'))
+                self.save_res(res)
+            self._drop_temp_part(pid)
+            self.d = Data(os.path.join(STATE, 'stock.csv'), orders_p, os.path.join(OPEN, 'materials.csv'))
+            key = h(os.path.join(STATE, 'stock.csv'), orders_p, json.dumps(self.pinned(), sort_keys=True), self.iters)
+            Plan(self.d, assign, place).write_csv(os.path.join(STATE, f'plan_{key}.csv'))
+            self.compare_cache.clear()
+            self.reload()
+            if self.check['errors'] or self.check['missing']:
+                raise ValueError(f"план не прошёл validate.py (ошибок {self.check['errors']}, пропусков {self.check['missing']})")
+        except Exception:
+            self._drop_temp_part(pid)
+            for p, b in backup.items():
+                open(p, 'wb').write(b)
+            self.reload()
+            raise
+        return dict(order=oid, part=pid, remnant=rid, plan_check=self.check)
+
+    def ask(self, q):
+        q = (q or '').strip()
+        if not q:
+            raise ValueError('введите вопрос клиента')
+        return dict(question=q, answer=kb_answer(self.cat, q))
+
     def add_remnant(self, f):
         d = self.d
         mid = f['material_id']
         if mid not in d.mats:
             raise ValueError('неизвестный материал')
-        L, W = sorted([int(f['длина_мм']), int(f['ширина_мм'])], reverse=True)
+        try:
+            L, W = sorted([int(f['длина_мм']), int(f['ширина_мм'])], reverse=True)
+        except (TypeError, ValueError):
+            raise ValueError('длина и ширина — целые миллиметры, например 800 и 600')
+        if W <= 0:
+            raise ValueError('длина и ширина должны быть больше нуля')
         n = max(int(r[1:]) for r in d.S if r[1:].isdigit()) + 1 if d.S else 1
         rid = f'R{n:03d}'
         with open(os.path.join(STATE, 'stock.csv'), 'a', encoding='utf8', newline='') as fh:
@@ -259,15 +425,27 @@ class Store:
         return rid
 
     def upload(self, kind, content):
-        need = {'stock': ['remnant_id', 'material_id', 'длина_мм', 'ширина_мм', 'возраст_дней', 'дефект', 'место'],
-                'orders': ['order_id', 'part_id', 'material_id', 'длина_мм', 'ширина_мм', 'премиум', 'тип_изделия']}[kind]
-        rows = list(csv.DictReader(io.StringIO(content.lstrip('﻿'))))
-        if not rows or any(c not in rows[0] for c in need):
-            raise ValueError('неверный формат: нужны колонки ' + ', '.join(need))
-        open(os.path.join(STATE, f'{kind}.csv'), 'w', encoding='utf8').write(content.lstrip('﻿'))
+        try:
+            rows = parse_csv(kind, content, self.d.mats)      # CsvError — ничего не записано
+        except CsvError as e:
+            msg = str(e)
+            raise CsvError(msg if msg.startswith('Файл не загружен') else 'Файл не загружен, прежние данные не изменены. ' + msg)
+        target = os.path.join(STATE, f'{kind}.csv')
+        backup = {p: open(p, 'rb').read() for p in (target, self.res_path)}
+        before = set(self.reservations)
+        tmp = target + '.new'
+        open(tmp, 'w', encoding='utf8').write(content.lstrip('\ufeff'))
+        os.replace(tmp, target)
         self.compare_cache.clear()
-        self.reload()
-        return len(rows)
+        try:
+            self.reload()
+        except Exception as e:
+            for p, b in backup.items():
+                open(p, 'wb').write(b)
+            self.reload()
+            raise CsvError(f'Файл не загружен: раскрой по нему не строится ({e}). Прежние данные восстановлены.')
+        dropped = sorted(before - set(self.reservations))
+        return dict(rows=len(rows), dropped_reservations=dropped)
 
 
 # ---------------------------------------------------------------- HTTP
@@ -307,7 +485,7 @@ class H(BaseHTTPRequestHandler):
                     orders = {}
                     for o in d.orders:
                         orders.setdefault(o['order_id'], []).append(o['part_id'])
-                    return self.send(200, dict(demo=s.demo, plan_check=s.check, iters=s.iters,
+                    return self.send(200, dict(demo=s.demo, first_order=s.first_order(), plan_check=s.check, iters=s.iters,
                                                orders=[dict(id=k, parts=len(v), material=d.P[v[0]]['material_id'],
                                                             covered=sum(1 for p in v if p in s.plan.place)) for k, v in orders.items()],
                                                materials=list(d.mats), reservations=s.reservations))
@@ -333,6 +511,12 @@ class H(BaseHTTPRequestHandler):
             with LOCK:
                 if u.path == '/api/compare':
                     return self.send(200, s.compare(body['part'], body['A'], body['B'], float(body.get('time_limit', 60)), int(body.get('seed', 1))))
+                if u.path == '/api/quick':
+                    return self.send(200, s.quick_find(body))
+                if u.path == '/api/quick/confirm':
+                    return self.send(200, s.quick_confirm(body))
+                if u.path == '/api/ask':
+                    return self.send(200, s.ask(body.get('q')))
                 if u.path == '/api/reserve':
                     return self.send(200, s.reserve(body['part'], body['remnant'], body.get('plan_csv')))
                 if u.path == '/api/use':
@@ -343,7 +527,7 @@ class H(BaseHTTPRequestHandler):
                 if u.path == '/api/remnant':
                     return self.send(200, {'remnant_id': s.add_remnant(body)})
                 if u.path == '/api/upload':
-                    return self.send(200, {'rows': s.upload(body['kind'], body['content'])})
+                    return self.send(200, s.upload(body['kind'], body['content']))
                 if u.path == '/api/reset':
                     H.store = Store(iters=s.iters, reset=True)
                     return self.send(200, {'ok': True})
@@ -362,8 +546,11 @@ def main():
     st = H.store
     print(f"Базовый план: покрытие {st.check['coverage']:.2%}, ошибок {st.check['errors']}, пропусков {st.check['missing']} ({st.check['csv']})")
     dm = st.demo
-    print(f"Готовлю демо-сравнение {dm['part']}: {dm['A']} против {dm['B']}…", flush=True)
-    st.compare(dm['part'], dm['A'], dm['B'], seed=dm.get('seed', 1))
+    if dm:
+        print(f"Готовлю демо-сравнение {dm['part']}: {dm['A']} против {dm['B']}…", flush=True)
+        st.compare(dm['part'], dm['A'], dm['B'], seed=dm.get('seed', 1))
+    else:
+        print('Демо-случай O020/P0052 в текущих данных отсутствует — экран откроет первый заказ.', flush=True)
     print(f'Откройте http://localhost:{a.port}', flush=True)
     ThreadingHTTPServer(('127.0.0.1', a.port), H).serve_forever()
 

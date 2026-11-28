@@ -60,6 +60,7 @@ export async function runCompare(part, A, B, seed, timeLimit) {
   const el = $('#choice');
   el.setAttribute('aria-busy', 'true');
   el.innerHTML = `<h2 id="choiceTitle">Цена выбора</h2><p class="muted" style="margin-block-start:var(--s2)">Строю два плана раскроя и проверяю их validate.py…</p>`;
+  st.sel = null;
   try { st.cmp = await api.compare(part, A, B, seed, timeLimit); }
   catch (e) { st.cmp = { status: 'unavailable', reason: e.message, part, A, B }; }
   st.cmp.seed = seed; st.view = 'compare';
@@ -112,50 +113,66 @@ export function renderChoice() {
 
   const changed = new Set(cmp.affected.map(x => x.part));
   const lab = t => (t === 'A' ? cmp.A : cmp.B);
+  const other = t => (t === 'A' ? 'B' : 'A');
+  if (!st.sel || !cmp[st.sel]) st.sel = cmp.better || (f.baseline && f.baseline.id === cmp.B ? 'B' : 'A');
+  const sel = st.sel, order = cmp.better === 'A' ? ['A', 'B'] : cmp.better === 'B' ? ['B', 'A'] : ['A', 'B'];
   const show = t => Object.keys(cmp.remnants).filter(r => r === lab(t) || cmp.views[t][r].parts.some(p => changed.has(p.part)));
   setScale([show('A').map(r => cmp.views.A[r]), show('B').map(r => cmp.views.B[r])]);
   const others = cmp.affected.filter(x => x.part !== cmp.part);
+  const where = (x, t) => (x['in_' + t] === 'NEW' ? 'новый лист' : x['in_' + t]);
+  const dA = Math.abs(cmp.area_B_m2 - cmp.area_A_m2);
 
-  const col = t => {
-    const rid = lab(t), v = cmp.validation[t], rec = cmp.better === t;
-    const lines = others.map(x => {
-      const where = x['in_' + t], name = `${x.part} (заказ ${x.order}, ${x.size[0]}×${x.size[1]})`;
-      return where === 'NEW'
-        ? `<li><span class="mark" aria-hidden="true">✕</span><span class="new">${name} уходит на новый лист</span></li>`
-        : `<li><span class="mark" aria-hidden="true">✓</span><span>${name} закрываем из ${where}, ${esc(cmp.remnants[where].place)}</span></li>`;
-    }).join('');
-    return `<article class="plan ${rec ? 'rec' : ''}" aria-labelledby="pt-${t}">
-      <div class="plan-title"><h3 id="pt-${t}">Взять ${rid} для ${cmp.part}</h3><span class="cap">${esc(cmp.remnants[rid].place)}</span>${rec ? '<span class="rec-label">Рекомендуем</span>' : ''}</div>
+  // 1. Рекомендация и сумма
+  let hero;
+  if (cmp.status === 'same') {
+    hero = `<div class="hero neutral"><div><span class="eyebrow">Цена выбора · ${cmp.part} из заказа ${cmp.order} помещается в ${cmp.A} и ${cmp.B}</span>
+      <h2 id="choiceTitle">Разницы нет — берите любой остаток</h2></div>
+      <div class="sum"><span class="money">0${NBSP}₸</span><span class="money-note">оба варианта закрывают со склада<br>${fm2(cmp.area_A_m2, 3)}${NBSP}м² этого стекла</span></div></div>`;
+  } else {
+    const b = cmp.better, tariff = Math.abs(cmp.delta_tg) / dA;
+    hero = `<div class="hero"><div><span class="eyebrow">Цена выбора · ${cmp.part} из заказа ${cmp.order} помещается в ${cmp.A} и ${cmp.B}</span>
+      <h2 id="choiceTitle">Рекомендуем взять ${lab(b)}</h2></div>
+      <div class="sum"><span class="money">+${fmt(Math.abs(cmp.delta_tg))}${NBSP}₸</span>
+      <span class="money-note">замещённого материала против ${lab(other(b))}<br>${fm2(dA, 3)}${NBSP}м² × ${fmt(tariff)}${NBSP}₸/м², materials.csv</span></div></div>`;
+  }
+  // 2. Переключатель и что меняется при выбранном варианте
+  const sw = `<div class="switch" role="group" aria-label="Вариант для ${cmp.part}">${order.map(t =>
+    `<button type="button" data-v="${t}" aria-pressed="${t === sel}">${lab(t)}${cmp.better === t ? ' · рекомендуем' : ''}</button>`).join('')}</div>`;
+  const rows = others.map(x => {
+    const to = where(x, sel), from = where(x, other(sel));
+    return `<span class="chg"><b>${x.order}</b> · ${x.part} ${x.size[0]}×${x.size[1]}: ${from} → <span class="${to === 'новый лист' ? 'to-new' : ''}">${to}</span></span>`;
+  }).join('');
+  const changes = `<div class="changes">${sw}<span class="lab">Если взять ${lab(sel)} вместо ${lab(other(sel))}:</span>${rows || '<span>другие заказы не меняются</span>'}</div>`;
+  // 3. Две схемы рядом в одном масштабе
+  const card = t => {
+    const lost = others.filter(x => x['in_' + t] === 'NEW');
+    return `<article class="plan ${t === sel ? 'sel' : ''}" aria-labelledby="pt-${t}">
+      <div class="plan-title"><h3 id="pt-${t}">Если взять ${lab(t)}</h3><span class="cap">${esc(cmp.remnants[lab(t)].place)}</span>${t === sel ? '<span class="rec-label">выбран</span>' : ''}</div>
       <div class="schemes">${show(t).map(r => scheme(cmp.views[t][r], { focus: cmp.part, changed, id: t })).join('')}</div>
-      <ul class="outcome">${lines || '<li><span class="mark" aria-hidden="true">—</span><span>Другие заказы не затронуты</span></li>'}</ul>
-      <p class="check">${fm2(cmp['area_' + t + '_m2'], 3)}${NBSP}м² со склада · весь набор ${pct(v.coverage)} · validate.py: ${v.errors}${NBSP}ошибок, ${v.missing}${NBSP}пропусков${v.forced_ok ? '' : ', выбор НЕ соблюдён'}</p>
+      <p class="plan-state-line">${lost.length ? `На новый лист: <b>${lost.map(x => `${x.part} (${x.order})`).join(', ')}</b>` : 'Все показанные детали — со склада'} · со склада ${fm2(cmp['area_' + t + '_m2'], 3)}${NBSP}м²</p>
     </article>`;
   };
-
-  let big;
-  if (cmp.status === 'same') {
-    big = `<div class="big neutral"><span class="money">0${NBSP}₸</span><span class="cap">разницы нет</span></div>`;
-    st.reco = `<p><b>Разницы нет.</b> Оба варианта закрывают со склада одинаковую площадь — ${fm2(cmp.area_A_m2, 3)}${NBSP}м². Берите любой остаток.</p>`;
-  } else {
-    const b = cmp.better, w = b === 'A' ? 'B' : 'A';
-    const dA = Math.abs(cmp.area_B_m2 - cmp.area_A_m2), tariff = Math.abs(cmp.delta_tg) / dA;
-    const gain = others.filter(x => x['in_' + w] === 'NEW' && x['in_' + b] !== 'NEW');
-    const loss = others.filter(x => x['in_' + b] === 'NEW' && x['in_' + w] !== 'NEW');
-    big = `<div class="big"><span class="money">${fmt(Math.abs(cmp.delta_tg))}${NBSP}₸</span><span class="cap">разница в стоимости замещённого материала<br>${fm2(dA, 3)}${NBSP}м² × ${fmt(tariff)}${NBSP}₸/м², materials.csv</span></div>`;
-    st.reco = `<p><b>Берите ${lab(b)}:</b> ${gain.length ? gain.map(x => `деталь ${x.part} из заказа ${x.order} тоже закрывается со склада`).join(', ') : 'со склада закрывается больше площади'}${loss.length ? `, а ${loss.map(x => `${x.part} из заказа ${x.order}`).join(', ')} уходит на новый лист` : ''}.</p>`;
-  }
-  const proofs = (cmp.proofs || []).map(p => `Доказано: ${esc(p)}`).join(' ');
-  el.innerHTML = `<div class="compare-head"><h2 id="choiceTitle">Цена выбора: ${cmp.part} помещается в ${cmp.A} и ${cmp.B}</h2>${big}</div>
-  <div class="plans">${col('A')}${col('B')}</div>
+  // 4. Технические детали — в раскрытии
+  const proofs = (cmp.proofs || []).map(p => `<li>Доказано: ${esc(p)}</li>`).join('');
+  const vline = t => { const v = cmp.validation[t];
+    return `<li>План «${lab(t)}»: validate.py — ошибок ${v.errors}, пропусков ${v.missing}, деталь ${cmp.part} стоит в ${lab(t)}: ${v.forced_ok ? 'да' : 'НЕТ'}; весь набор ${pct(v.coverage)} площади со склада; <code>${esc(v.csv)}</code></li>`; };
+  el.innerHTML = `${hero}${changes}
+  <div class="plans">${order.map(card).join('')}</div>
   <div class="below"><div class="legend" aria-hidden="true">
     <span><svg width="16" height="12"><rect width="16" height="12" fill="var(--accent)" stroke="var(--ink)"/></svg>деталь ${cmp.part}</span>
-    <span><svg width="16" height="12">${hatch(1, 'h-leg')}<rect width="16" height="12" fill="url(#h-leg)" stroke="var(--ink)" stroke-width="2"/></svg>деталь другого заказа, которую затрагивает выбор</span>
-    <span><svg width="16" height="12"><rect width="16" height="12" fill="var(--part)" stroke="var(--ink)"/></svg>остальные детали</span>
-    <span>пунктир — обрезь 5${NBSP}мм · схемы в одном масштабе</span></div>
-  <details class="more"><summary>Как посчитано</summary>
-    <p class="note">${proofs} ${cmp.status === 'ok' ? `Общая разница посчитана между двумя найденными планами: одинаковые заказы, склад и правила, ${fmt(cmp.iters)} итераций, seed ${cmp.seed}. Что это лучший возможный раскрой, не доказано. Это не прибыль и не гарантированная экономия.` : ''} Файлы планов: <code>${esc(cmp.validation.A.csv)}</code>, <code>${esc(cmp.validation.B.csv)}</code>.</p>
+    <span><svg width="16" height="12">${hatch(1, 'h-leg')}<rect width="16" height="12" fill="url(#h-leg)" stroke="var(--ink)" stroke-width="2"/></svg>деталь, которая меняет место</span>
+    <span><svg width="16" height="12"><rect width="16" height="12" fill="var(--part)" stroke="var(--ink)"/></svg>не меняется</span>
+    <span>пунктир — обрезь 5${NBSP}мм · один масштаб</span></div>
+  <details class="more"><summary>Проверка и формулы</summary>
+    <ul class="note">${order.map(vline).join('')}${proofs}
+    ${cmp.status === 'ok' ? `<li>Разница посчитана между двумя найденными планами: одинаковые заказы, склад и правила, ${fmt(cmp.iters)} итераций, seed ${cmp.seed}. Лучший возможный раскрой не доказан. Это стоимость нового стекла, которое не придётся резать, а не прибыль.</li>` : ''}
+    <li>Переключение вариантов не меняет склад: резерв появляется только после кнопки «Выбрать».</li></ul>
     <div class="compare-head" style="margin-block:var(--s3) 0">${controls()}</div>
   </details></div>
   <p class="cap" id="cmpMsg" role="status"></p>`;
+  el.querySelectorAll('.switch button').forEach(b => (b.onclick = () => {
+    st.sel = b.dataset.v; renderChoice(); ui.renderAction();
+    const nb = document.querySelector(`.switch button[data-v="${st.sel}"]`); if (nb) nb.focus();
+  }));
   bindControls();
 }

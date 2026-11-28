@@ -29,7 +29,10 @@ def answer(cat: Catalog, q: str) -> str:
         return 'Здравствуйте! Оплата на сайте не принимается: оплату, Kaspi и доставку согласует менеджер.'
     if has('фацет', 'пескостру', 'гравир', 'фотопечат', 'срок', 'когда будет', 'в наличии', 'наличи'):
         return 'Здравствуйте! В базе нет цены или сведений по этому вопросу. ' + MANAGER
-    if re.search(r'\bab\s*\d{3,4}\b', n):
+    m = re.search(r'\bab\s*(\d{3,4})\b', n)
+    if m:
+        if m.group(1) == '1012':  # правило r6 базы знаний
+            return 'Здравствуйте! Модели AB1012 в нашем каталоге нет. ' + MANAGER
         return 'Здравствуйте! Цены моделей зеркал AB в базе не указаны, стоимость рассчитывает менеджер. ' + MANAGER
     if has('кромк'):
         if re.search(r'\b4\s*мм', n):
@@ -38,6 +41,16 @@ def answer(cat: Catalog, q: str) -> str:
             return 'Здравствуйте! Евро-кромка для стекла и зеркала 6 мм: 400 ₸ за метр.'
         return 'Здравствуйте! Для этой толщины цену кромки называет менеджер. ' + MANAGER
     item, st, note = cat.find(q)
+    thick = set(re.findall(r'\b(\d{1,2})\s*мм', n))
+    if st == 'ambiguous' and thick:
+        opts = cat.candidates(q)
+        if opts and not any(t in re.findall(r'\d+', o['название']) for o in opts for t in thick):
+            return f"Здравствуйте! Позиции толщиной {', '.join(sorted(thick))} мм в нашей базе нет. " + MANAGER
+    if st == 'ambiguous':
+        opts = cat.candidates(q)
+        if opts and all(o['вид'] == 'material' and o.get('цена_за_м2_тг') for o in opts):
+            lst = '; '.join(f"{o['название']} — {fmt(o['цена_за_м2_тг'])} ₸ за м²" for o in opts)
+            return f'Здравствуйте! В базе несколько позиций: {lst}. Уточните, какой лист нужен, и я посчитаю.'
     if st != 'ok':
         return 'Здравствуйте! ' + ('Уточните, пожалуйста, какой именно товар или лист нужен. ' if st == 'ambiguous' else 'Такой позиции нет в нашей базе. ') + MANAGER
     name = item['название']
@@ -56,7 +69,10 @@ def answer(cat: Catalog, q: str) -> str:
         area = d[0] * d[1] / 1e6
         return (f'Здравствуйте! {name}, {d[0]}×{d[1]} мм: {fmt_num(area)} м² × {fmt(m2)} ₸/м² = {fmt(area * m2)} ₸. '
                 'Это предварительная цена, окончательную подтвердит менеджер.')
-    if 'лист' in n and not ('м2' in n or 'метр' in n):
+    per_m2 = any(w in n for w in ('м2', 'м²', 'метр', 'квадрат'))
+    own = norm(item['название'])
+    wants_sheet = re.search(r'цел\w* лист|лист\w* целик|за лист|цен\w* лист|листом', n) or ('лист' in n and 'лист' not in own)
+    if wants_sheet and not per_m2:
         if sheet:
             return f'Здравствуйте! {name}: целый лист {fmt(sheet)} ₸.'
         return f'Здравствуйте! Цены целого листа «{name}» в базе нет. ' + MANAGER

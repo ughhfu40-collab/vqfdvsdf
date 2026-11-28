@@ -13,7 +13,7 @@ UNIT_PCS = 'тг/шт'
 
 def norm(t):
     t = t.lower().replace('ё', 'е').replace('×', ' x ').replace('х', 'х')
-    t = re.sub(r'(\d)\s*[xх*]\s*(\d)', r'\1 x \2', t)
+    t = re.sub(r'(\d)\s*(?:[xх*]|на)\s*(\d)', r'\1 x \2', t)
     t = re.sub(r'[^\w\s]', ' ', t)
     return t
 
@@ -22,9 +22,19 @@ def tokens(t):
     return [w for w in norm(t).split() if w not in ('x',)]
 
 
+_ENDINGS = sorted(['ого', 'его', 'ому', 'ему', 'ыми', 'ими', 'ая', 'яя', 'ое', 'ее', 'ой', 'ей', 'ые', 'ие', 'ых', 'их',
+                   'ым', 'им', 'ую', 'юю', 'ый', 'ий', 'ом', 'ем', 'ам', 'ям', 'ах', 'ях', 'а', 'я', 'о', 'е', 'ы', 'и', 'у', 'ю'],
+                  key=len, reverse=True)
+
+
 def stem(w):
-    # грубое «основа слова», чтобы «серое/серого/серым», «прозрачное/прозрачного» совпадали
-    return w[:5] if len(w) > 5 and not w.isdigit() else w
+    """Лёгкая основа слова: «серое/серого/серым» → «сер», «стекло/стекла» → «стекл». Числа не трогаем."""
+    if w.isdigit() or not w.isalpha():
+        return w
+    for e in _ENDINGS:
+        if w.endswith(e) and len(w) - len(e) >= 3:
+            return w[:-len(e)]
+    return w
 
 
 class Catalog:
@@ -37,23 +47,47 @@ class Catalog:
             i['_tok'] = [stem(w) for w in tokens(i['название'])]
 
     # ------------------------------------------------------------ поиск товара
+    def _score(self, text):
+        """(доля совпавших слов позиции, число совпавших, совпало ли главное слово, позиция) для каждой позиции."""
+        q = [stem(w) for w in tokens(text)]
+        qs = set(q)
+
+        def hit(w):
+            if w in qs:
+                return True
+            return not w.isdigit() and len(w) >= 4 and any(not t.isdigit() and len(t) >= 4 and (t.startswith(w) or w.startswith(t)) for t in q)
+        out = []
+        for i in self.items:
+            hits = [hit(w) for w in i['_tok']]
+            head = next((h for w, h in zip(i['_tok'], hits) if not w.isdigit() and w != 'мм'), False)
+            out.append((sum(hits) / len(hits), sum(hits), head, i))
+        return out
+
     def find(self, text):
         """Возвращает (item|None, status, note). status: ok | ambiguous | not_found."""
-        q = set(stem(w) for w in tokens(text))
-        scored = []
-        for i in self.items:
-            hit = sum(1 for w in i['_tok'] if w in q)
-            scored.append((hit / len(i['_tok']), hit, i))
-        full = [s for s in scored if s[0] == 1.0]
+        scored = self._score(text)
+        full = sorted([s for s in scored if s[0] == 1.0], key=lambda s: -s[1])
         if full:
-            full.sort(key=lambda s: -s[1])
             if len(full) > 1 and full[0][1] == full[1][1]:
-                return None, 'ambiguous', 'подходят: ' + '; '.join(s[2]['название'] for s in full[:3])
-            return full[0][2], 'ok', ''
-        part = sorted([s for s in scored if s[0] >= 0.5 and s[1] >= 2], key=lambda s: (-s[0], -s[1]))
-        if len(part) >= 2:
-            return None, 'ambiguous', 'подходят: ' + '; '.join(s[2]['название'] for s in part[:3])
+                return None, 'ambiguous', 'подходят: ' + '; '.join(s[3]['название'] for s in full[:3])
+            return full[0][3], 'ok', ''
+        part = sorted([s for s in scored if s[0] >= 0.5 and s[1] >= 2 and s[2]], key=lambda s: (-s[0], -s[1]))
+        if len(part) == 1 and part[0][0] >= 0.6:
+            return part[0][3], 'ok', ''
+        if part:
+            top = [s for s in part if s[0] == part[0][0]]
+            if len(top) == 1 and part[0][0] >= 0.6:
+                return top[0][3], 'ok', ''
+            return None, 'ambiguous', 'подходят: ' + '; '.join(s[3]['название'] for s in part[:3])
         return None, 'not_found', 'товара нет в базе знаний'
+
+    def candidates(self, text):
+        """Позиции, которые одинаково хорошо подходят к неоднозначному запросу (для уточняющего ответа)."""
+        scored = [s for s in self._score(text) if s[2] and s[1] >= 2]
+        if not scored:
+            return []
+        best = max(s[0] for s in scored)
+        return [s[3] for s in scored if s[0] == best and best >= 0.5][:3]
 
     def by_material_name(self, name):
         """Строгое сопоставление названия материала из materials.csv с базой знаний."""
@@ -81,7 +115,7 @@ class Catalog:
         res['tariff'] = item['цена_за_м2_тг']
         res['price'] = round(res['area_m2'] * item['цена_за_м2_тг'])
         res['status'] = 'ok'
-        res['formula'] = f"{w_mm} × {h_mm} мм ÷ 1 000 000 = {fmt_num(res['area_m2'])} м² × {fmt(item['цена_за_м2_тг'])} {UNIT_M2} = {fmt(res['price'])} ₸"
+        res['formula'] = f"{w_mm} × {h_mm} мм ÷ 1 000 000 = {fmt_num(res['area_m2'])} м² × {fmt(item['цена_за_м2_тг'])} ₸/м² = {fmt(res['price'])} ₸"
         return res
 
     def unit_price(self, item):

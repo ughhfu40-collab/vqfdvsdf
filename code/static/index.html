@@ -38,6 +38,29 @@
 
   <!-- 4. После выбора -->
   <section class="panel after" id="after" aria-label="Ответ клиенту и напоминание" hidden></section>
+
+  <!-- Сценарий ТЗ: новая деталь и вопрос клиента -->
+  <section class="panel tools" aria-label="Новая деталь и вопрос клиента">
+    <div>
+      <h2 id="qpTitle">Новая деталь</h2>
+      <form class="form-row" id="qpForm" style="margin-block-start:var(--s2)">
+        <label>Материал<select id="qpMat" name="material_id"></select></label>
+        <label>Длина, мм<input id="qpL" name="L" type="number" inputmode="numeric" min="1" required placeholder="900" style="inline-size:6.5rem"></label>
+        <label>Ширина, мм<input id="qpW" name="W" type="number" inputmode="numeric" min="1" required placeholder="670" style="inline-size:6.5rem"></label>
+        <label class="inline"><input id="qpPrem" type="checkbox"> Премиум</label>
+        <button class="btn-2" type="submit">Подобрать остаток</button>
+      </form>
+      <div id="qpOut" role="status" aria-live="polite"></div>
+    </div>
+    <div>
+      <h2 id="askTitle">Вопрос клиента</h2>
+      <form class="form-row" id="askForm" style="margin-block-start:var(--s2)">
+        <label class="grow">Вопрос<input id="askQ" type="text" required placeholder="Сколько стоит стекло 6 мм 1200×800 мм?"></label>
+        <button class="btn-2" type="submit">Ответить по каталогу</button>
+      </form>
+      <div id="askOut" role="status" aria-live="polite"></div>
+    </div>
+  </section>
 </section>
 
 <section id="t-managers" class="panel" hidden aria-labelledby="mgrTitle">

@@ -138,3 +138,33 @@ th{font-size:var(--t-cap);color:var(--ink-2);font-weight:600}
   .big{padding-block:var(--s1)}
   .below{margin-block-start:var(--s2)}
 }
+
+/* «Цена выбора»: рекомендация сверху, переключатель вариантов, что меняется */
+.hero{display:flex;align-items:center;gap:var(--s5);flex-wrap:wrap;margin-block-end:var(--s3)}
+.hero .eyebrow{font-size:var(--t-cap);color:var(--ink-2);display:block;margin-block-end:2px}
+.hero h2{font-size:var(--t-h1)}
+.hero .money{font-size:var(--t-num);font-weight:700;line-height:1.1;color:var(--accent);white-space:nowrap;font-variant-numeric:tabular-nums}
+.hero .money-note{font-size:var(--t-cap);color:var(--ink-2);line-height:1.35}
+.hero .sum{display:flex;align-items:center;gap:var(--s3);margin-inline-start:auto}
+.hero.neutral .money{color:var(--ink)}
+.switch{display:inline-flex;border:1px solid var(--line);border-radius:8px;padding:2px;gap:2px;background:var(--page)}
+.switch button{font:inherit;border:0;background:none;color:var(--ink-2);border-radius:6px;padding:var(--s1) var(--s3);min-height:36px;cursor:pointer}
+.switch button[aria-pressed="true"]{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px var(--line)}
+.changes{display:flex;gap:var(--s2) var(--s5);flex-wrap:wrap;align-items:center;margin-block-end:var(--s3)}
+.changes .lab{font-weight:600}
+.chg{white-space:nowrap}.chg b{font-weight:600}.chg .to-new{font-weight:600;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.2em}
+.plan.sel{border:2px solid var(--accent);padding:calc(var(--s4) - 1px)}
+.plan:not(.sel){background:var(--page)}
+.plan-state-line{font-size:var(--t-cap);color:var(--ink-2)}
+.plan-state-line b{color:var(--ink);font-weight:600}
+/* инструменты внизу экрана */
+.tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s5)}
+.form-row label.grow{flex:1 1 16rem}.form-row label.grow input{inline-size:100%}
+.result{margin-block-start:var(--s3);display:flex;gap:var(--s4);align-items:flex-start;flex-wrap:wrap}
+.result .txt{flex:1 1 16rem;display:flex;flex-direction:column;gap:var(--s2);align-items:flex-start}
+@media (max-width:980px){.tools{grid-template-columns:minmax(0,1fr)}}
+@media (max-height:820px){.hero{margin-block-end:var(--s2)}.changes{margin-block-end:var(--s2)}.plan.sel{padding-block:calc(var(--s3) - 1px)}}
+/* цена рядом с кнопкой: заголовок компактный, сумма не переносится */
+.price{gap:var(--s2) var(--s4)}
+.price h2{font-size:var(--t-body);font-weight:600}
+.price .money{white-space:nowrap}

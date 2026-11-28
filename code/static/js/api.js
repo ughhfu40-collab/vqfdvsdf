@@ -22,3 +22,6 @@ export const saleCards = () => call('/api/sale_cards');
 export const addRemnant = f => call('/api/remnant', f);
 export const upload = (kind, content) => call('/api/upload', { kind, content });
 export const reset = () => call('/api/reset', {});
+export const quickFind = f => call('/api/quick', f);
+export const quickConfirm = f => call('/api/quick/confirm', f);
+export const ask = q => call('/api/ask', { q });

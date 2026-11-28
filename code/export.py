@@ -52,9 +52,9 @@ def sale_cards(d, used_remnants, reserved, buyers, n=5):
         new_cost = area * d.price(mid)
         price = round(new_cost * SALE_SHARE)
         cat, who = TARGET.get(mid, ('другое', 'мастерские и частные мастера по стеклу'))
-        top = [b['name'] for b in sorted(buyers, key=lambda b: -float(b.get('score') or 0)) if b.get('category') == cat][:3]
-        if len(top) < 3:
-            top += [b['name'] for b in sorted(buyers, key=lambda b: -float(b.get('score') or 0)) if b['name'] not in top][:3 - len(top)]
+        ranked = sorted(buyers, key=lambda b: (-float(b.get('score') or 0), b['name']))
+        top = [b['name'] for b in ranked if b.get('category') == cat][:3]
+        top += [b['name'] for b in ranked if b['name'] not in top][:3 - len(top)]
         name = d.mats[mid]['название']
         desc = (f"{name}, {W}×{H} мм, {s['место']}. Цена {fmt(price)} ₸ = {int(SALE_SHARE * 100)} % от стоимости нового куска "
                 f"({area:.2f} м² × {fmt(d.price(mid))} ₸/м² = {fmt(new_cost)} ₸).".replace(f'{area:.2f}', f'{area:.2f}'.replace('.', ','))
@@ -121,9 +121,14 @@ def main(argv=None):
     write(os.path.join(a.out, 'verdicts.csv'), ['id', 'verdict', 'correct'], vs)
 
     tot = sum(d.area(p) for p in d.P)
+    from check_submission import main as check_main
+    print('--- проверка комплекта (check_submission.py):')
+    rc = check_main(['--dir', a.out, '--stock', a.stock, '--orders', a.orders, '--questions', a.questions,
+                     '--apps', a.apps, '--dialogs', a.dialogs, '--materials', a.materials, '--buyers', a.buyers])
     print(f'готово за {time.time() - t0:.0f} с → {a.out}/: solution.csv (покрытие {plan.covered_area() / tot:.2%}), '
           f'sale_cards.csv ({len(cards)}), answers.csv ({len(qs)}), picks.csv (25), verdicts.csv ({len(vs)})')
+    return rc
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

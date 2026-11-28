@@ -4,6 +4,7 @@ import * as api from './api.js';
 import { st, ui, cur } from './state.js';
 import { renderChoice, runCompare } from './schemes.js';
 import { renderAction, renderAfter } from './actions.js';
+import { initTools } from './tools.js';
 
 const qs = new URLSearchParams(location.search);
 const LIMIT = qs.get('limit'); // проверка состояния «сравнить не удалось»: ?limit=0.0001 (секунды на план)
@@ -23,22 +24,38 @@ async function init() {
   $('#orderSel').innerHTML = st.S.orders.map(o => `<option value="${o.id}">${o.id}</option>`).join('');
   $('#orderSel').onchange = () => openOrder($('#orderSel').value);
   $('#nmat').innerHTML = st.S.materials.map(m => `<option>${m}</option>`).join('');
-  const o = qs.get('order') || st.S.demo.order;
-  const p = qs.get('part') || (o === st.S.demo.order ? st.S.demo.part : null);
+  initTools();
+  const ids = new Set(st.S.orders.map(x => x.id)), demo = st.S.demo;
+  let saved = null;
+  try { saved = localStorage.getItem('ksm.order'); } catch {}
+  const o = [qs.get('order'), saved, demo && demo.order, st.S.first_order].find(x => x && ids.has(x));
+  if (!o) { renderEmpty(); return; }
+  const p = qs.get('part') || (demo && o === demo.order ? demo.part : null);
   await openOrder(o, p);
+}
+
+function renderEmpty() {
+  $('#orderTitle').textContent = 'Заказов нет';
+  $('#orderMeta').textContent = 'Загрузите файл заказов, чтобы подобрать остатки.';
+  $('#parts').innerHTML = '';
+  $('#choice').innerHTML = `<h2 id="choiceTitle">Цена выбора</h2><p style="margin-block-start:var(--s2)">Список заказов пуст. Откройте раздел «Склад» и загрузите orders.csv — или добавьте деталь вручную ниже.</p>`;
+  $('#action').innerHTML = '';
+  $('#after').hidden = true;
 }
 
 async function openOrder(id, part) {
   $('#orderSel').value = id;
+  try { localStorage.setItem('ksm.order', id); } catch {}
   st.card = await api.getOrder(id, part);
   st.focus = st.card.focus;
   st.cmp = null;
   renderOrder();
   const f = cur(), c = f.candidates.map(x => x.id), demo = st.S.demo;
   if (c.length >= 2) {
-    const isDemo = f.part === demo.part;
-    const A = isDemo ? demo.A : f.baseline ? f.baseline.id : c[0];
-    const B = isDemo ? demo.B : c.find(x => x !== A);
+    const isDemo = !!demo && f.part === demo.part;
+    const qa = qs.get('A'), qb = qs.get('B'), fromUrl = qa && qb && qa !== qb && c.includes(qa) && c.includes(qb) && qs.get('part') === f.part;
+    const A = fromUrl ? qa : isDemo ? demo.A : f.baseline ? f.baseline.id : c[0];
+    const B = fromUrl ? qb : isDemo ? demo.B : c.find(x => x !== A);
     await ui.runCompare(f.part, A, B, isDemo ? demo.seed : 1);
   } else {
     st.view = c.length ? 'one' : 'none';
@@ -69,8 +86,8 @@ document.querySelectorAll('nav button').forEach(b => (b.onclick = () => {
 
 async function loadManagers() {
   const m = await api.managers(), p = x => pct(x, 1);
-  $('#mgr').innerHTML = `<table><thead><tr><th scope="col">Менеджер</th><th scope="col">Заявок</th><th scope="col">Время ответа, мин</th><th scope="col">Конверсия</th><th scope="col">Вернувшиеся за 60 дней</th><th scope="col">Повторные</th><th scope="col">Средний чек</th><th scope="col">Жалобы</th><th scope="col">Скидки</th></tr></thead><tbody>${m.map(r =>
-    `<tr><th scope="row">${r.manager}</th><td>${r.заявок}</td><td>${fm2(r.среднее_время_ответа_мин, 1)}</td><td>${p(r.конверсия)}</td><td>${r.доля_вернувшихся_60д != null ? p(r.доля_вернувшихся_60д) : '—'}</td><td>${p(r.доля_повторных)}</td><td>${fmt(r.средний_чек_продажи)}${NBSP}₸</td><td>${p(r.доля_жалоб)}</td><td>${p(r.доля_со_скидкой)}</td></tr>`).join('')}</tbody></table>`;
+  $('#mgr').innerHTML = `<table><thead><tr><th scope="col">Менеджер</th><th scope="col">Заявок</th><th scope="col">Время ответа, мин</th><th scope="col">Конверсия</th><th scope="col">Вернувшиеся за 60 дней</th><th scope="col">Повторные</th><th scope="col">Средний чек (продажи)</th><th scope="col">Средняя сумма заявки</th><th scope="col">Жалобы</th><th scope="col">Скидки</th></tr></thead><tbody>${m.map(r =>
+    `<tr><th scope="row">${r.manager}</th><td>${r.заявок}</td><td>${fm2(r.среднее_время_ответа_мин, 1)}</td><td>${p(r.конверсия)}</td><td>${r.доля_вернувшихся_60д != null ? p(r.доля_вернувшихся_60д) : '—'}</td><td>${p(r.доля_повторных)}</td><td>${fmt(r.средний_чек_продажи)}${NBSP}₸</td><td>${fmt(r.средняя_сумма_заявки)}${NBSP}₸</td><td>${p(r.доля_жалоб)}</td><td>${p(r.доля_со_скидкой)}</td></tr>`).join('')}</tbody></table>`;
 }
 
 async function loadStock() {
@@ -91,7 +108,7 @@ $('#upBtn').onclick = async () => {
   const f = $('#upFile').files[0];
   if (!f) { $('#upMsg').textContent = 'Выберите CSV-файл.'; return; }
   $('#upMsg').textContent = 'Загружаю и пересчитываю…';
-  try { const r = await api.upload($('#upKind').value, await f.text()); $('#upMsg').textContent = `Загружено строк: ${r.rows}. Раскрой пересчитан.`; init(); }
+  try { const r = await api.upload($('#upKind').value, await f.text()); $('#upMsg').textContent = `Загружено строк: ${r.rows}. Раскрой пересчитан.` + (r.dropped_reservations.length ? ` Сняты резервы деталей, которых нет в новом файле: ${r.dropped_reservations.join(', ')}.` : ''); init(); }
   catch (e) { $('#upMsg').textContent = `Файл не принят: ${e.message}`; }
 };
 $('#resetBtn').onclick = async () => {

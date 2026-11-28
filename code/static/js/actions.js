@@ -7,8 +7,8 @@ import { st, ui, cur } from './state.js';
 function target() {
   const f = cur(), { cmp } = st;
   if (st.view === 'compare' && cmp.status !== 'unavailable') {
-    const t = cmp.better || 'A', o = t === 'A' ? 'B' : 'A';
-    return { rid: cmp[t], csv: cmp.validation[t].csv, alt: cmp[o], altCsv: cmp.validation[o].csv };
+    const t = st.sel || cmp.better || 'A';
+    return { rid: cmp[t], csv: cmp.validation[t].csv };
   }
   if (f.baseline) return { rid: f.baseline.id, csv: null };
   if (f.candidates.length) return { rid: f.candidates[0].id, csv: null };
@@ -34,7 +34,7 @@ function priceBlock(f) {
       <dt>Формула</dt><dd>${f.size[0]}${NBSP}×${NBSP}${f.size[1]}${NBSP}мм ÷ 1${NBSP}000${NBSP}000 = ${fm2(q.area_m2)}${NBSP}м² × ${fmt(q.tariff)}${NBSP}₸ = <b>${fmt(q.price)}${NBSP}₸</b></dd>
       <dt>Источник</dt><dd>ksm_knowledge_base.json, прайс KSM от 27.10.2026. Окончательную цену подтверждает менеджер.</dd></dl>`
     : `<p style="margin-block-start:var(--s2)">${esc(q.note)}</p><p class="cap" style="margin-block-start:var(--s1)">${esc(q.rule)}</p>`;
-  return `<div><div class="price"><h2>Предварительная цена клиенту</h2>${price}</div>
+  return `<div><div class="price"><h2>Цена ${f.part} для клиента, предварительно</h2>${price}</div>
   <details><summary>Откуда взялась цена?</summary><div class="calc">
     <div><h3>Цена клиенту — по каталогу KSM</h3>${client}</div>
     <div><h3>Стоимость замещённого материала — для KSM</h3><dl>
@@ -55,9 +55,9 @@ export function renderAction() {
         <p class="cap">${esc(res.at)}. Остаток убран из продажи и из предложений для других заказов.</p>
         <div class="reserved"><button class="btn-2" id="useBtn">Списать ${res.remnant} после раскроя</button><button class="linkbtn" id="unBtn">Снять резерв</button></div>`;
   } else if (tgt) {
-    main = `${st.reco}<div class="btn-row"><button class="btn" id="pickBtn">Выбрать остаток ${tgt.rid}</button>
-      ${tgt.alt ? `<button class="linkbtn" id="pickAlt">Выбрать ${tgt.alt}</button>` : ''}</div>
-      <p class="cap">Остаток резервируется под заказ ${st.card.order}; списание — отдельной кнопкой.</p>`;
+    const place = (f.candidates.find(c => c.id === tgt.rid) || {}).place || '';
+    main = `<div class="btn-row"><button class="btn" id="pickBtn">Выбрать ${tgt.rid}</button><span class="cap">${esc(place)}</span></div>
+      <p class="cap">Резерв под заказ ${st.card.order}. До подтверждения склад не меняется, списание — отдельной кнопкой.</p>`;
   } else {
     main = `<p>Остатка нет — режем из нового листа.</p>`;
   }
@@ -77,7 +77,6 @@ export function renderAction() {
   };
   const on = (id, fn) => { const b = $(id); if (b) b.onclick = () => fn(b); };
   on('#pickBtn', b => pick(tgt.rid, tgt.csv, b));
-  on('#pickAlt', b => pick(tgt.alt, tgt.altCsv, b));
   on('#useBtn', async () => {
     if (!confirm(`Списать остаток ${res.remnant} под заказ ${res.order}? Вернуть его на склад будет нельзя.`)) return;
     await api.useRemnant(st.focus);

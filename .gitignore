@@ -4,3 +4,4 @@ closed_run_open/
 __pycache__/
 *.pyc
 .DS_Store
+data/closed/

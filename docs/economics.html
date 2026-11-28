@@ -1,0 +1,42 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>KSM — экономика</title><style>
+@page{size:A4;margin:12mm} body{font:10.5px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#15171c;margin:0}
+h1{font-size:17px;margin:0 0 2px} h2{font-size:12px;margin:10px 0 4px;color:#0b6b57} p{margin:3px 0}
+table{border-collapse:collapse;width:100%} td,th{padding:3px 6px;border-bottom:1px solid #e3e5ea;text-align:left;vertical-align:top}
+th{color:#4a505b;font-weight:600} td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tag{font-size:9px;font-weight:700;padding:1px 5px;border-radius:3px;background:#e3f1ed;color:#0b6b57} .sc{background:#fff4d6;color:#7a5500}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px} .note{color:#4a505b;font-size:9.5px}
+</style></head><body>
+<h1>Экономика инструмента KSM: остатки → деньги → клиент</h1>
+<p class="note">Открытый набор организаторов считаем примерно месяцем работы цеха (раздел 10 ТЗ). <span class="tag">факт</span> — посчитано запуском <code>python3 code/make_docs.py</code>; <span class="tag sc">сценарий</span> — оценка на допущениях, которые KSM должна заменить своими.</p>
+<h2>1. Стекло: сколько нового стекла не придётся резать</h2>
+<table><tr><th></th><th>Площадь со склада</th><th class="n">Стоимость замещённого материала</th></tr>
+<tr><td><span class="tag">факт</span> Все 298 деталей 110 заказов новым стеклом</td><td>187,87 м² (100 %)</td><td class="n">1 761 503 ₸</td></tr>
+<tr><td><span class="tag">факт</span> Простой метод: детали по порядку, одна деталь в один остаток</td><td>80,79 м² (43,0 %)</td><td class="n">727 275 ₸</td></tr>
+<tr><td><span class="tag">факт</span> Раскрой инструмента, validate.py: 0 ошибок, 0 пропусков</td><td>110,37 м² (58,75 %)</td><td class="n">1 014 851 ₸</td></tr>
+<tr><td><b>Прирост инструмента к простому методу</b></td><td>29,58 м²</td><td class="n"><b>287 577 ₸</b></td></tr></table>
+<p class="note">Стоимость замещённого материала = площадь деталей, закрытых остатками × цена нового стекла за м² (materials.csv). Это <b>не чистая прибыль</b>: работа по резке, обрезь, хранение и учёт остатков не вычтены. В окупаемости ниже берём только прирост к простому методу — ту часть, которую даёт оптимизация, а не сам факт наличия склада.</p>
+<div class="cols"><div>
+<h2>2. Продажа остатков (отдельно, не суммируется)</h2>
+<p><span class="tag">факт</span> В раскрой не вошли 57 остатков. Пять самых ценных выставлены карточками по 50 % цены нового куска: <b>32 703 ₸</b> возможной выручки.</p>
+<p class="note">Карточки строятся только из остатков, не задействованных в итоговом solution.csv, и без резервов — один остаток не считается одновременно проданным и использованным. В окупаемость не включаем: продажа не гарантирована.</p>
+<h2>3. Время</h2>
+<table><tr><td><span class="tag">факт</span> Полный раскрой склада и заказов (20 000 итераций)</td><td class="n">19 с</td></tr>
+<tr><td><span class="tag">факт</span> «Цена выбора»: два плана + две проверки validate.py</td><td class="n">1,4 с</td></tr>
+<tr><td><span class="tag">факт</span> Подбор остатка под новую деталь, среднее по 20</td><td class="n">2 мс</td></tr>
+<tr><td><span class="tag">факт</span> Ответ ассистента по каталогу</td><td class="n">0,2 мс</td></tr>
+<tr><td><span class="tag sc">сценарий</span> Ручной поиск остатка на стеллажах 5 мин против 1 мин с экраном, 298 деталей в месяц</td><td class="n"><b>≈ 20 ч/мес</b></td></tr></table>
+</div><div>
+<h2>4. Затраты</h2>
+<table><tr><td><span class="tag">факт</span> Лицензии, облако, LLM-API, GPU</td><td class="n">0 ₸/мес</td></tr>
+<tr><td><span class="tag">факт</span> Требования: Python 3.10+, браузер, обычный офисный ПК</td><td class="n">0 ₸</td></tr>
+<tr><td><span class="tag sc">сценарий</span> Настройка и доработка под данные KSM: 40 ч × 5 000 ₸/ч</td><td class="n">200 000 ₸</td></tr>
+<tr><td><span class="tag sc">сценарий</span> Первичный обмер склада: 200 остатков × 2 мин × 2 500 ₸/ч</td><td class="n">16 667 ₸</td></tr>
+<tr><td><span class="tag sc">сценарий</span> Обслуживание: внутренний ПК, обновления командой</td><td class="n">0 ₸/мес</td></tr>
+<tr><td><b>Внедрение всего</b></td><td class="n"><b>216 667 ₸</b></td></tr></table>
+<h2>5. Окупаемость (сценарий)</h2>
+<p>Срок = внедрение ÷ прирост к простому методу в месяц = 216 667 ₸ ÷ 287 577 ₸ ≈ <b>0,8 мес.</b></p>
+<p class="note">Если реальный поток заказов KSM в K раз больше открытого набора, прирост растёт примерно пропорционально, а затраты на внедрение — нет. Если менеджер и сейчас находит остатки лучше простого метода, прирост меньше; это проверяется первой неделей учёта (README, «План первой недели»).</p>
+</div></div>
+<h2>Допущения, которые нужно заменить данными KSM</h2>
+<p class="note">Открытый набор ≈ месяц; ручной поиск 5 мин на деталь и 1 мин с экраном; ставка доработки 5 000 ₸/ч; стоимость часа сотрудника склада 2 500 ₸/ч; обмер 2 мин на остаток. Цены материалов — materials.csv (прайс KSM от 27.10.2026). Закрытый прогон может дать другие цифры: в питче называем его фактический результат.</p>
+</body></html>

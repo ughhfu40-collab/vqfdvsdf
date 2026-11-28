@@ -7,6 +7,7 @@ export const st = {
   cmp: null,      // /api/compare: два плана
   view: 'none',   // compare | one | none
   reco: '',       // текст рекомендации для полосы действия
+  sel: null,      // выбранный в переключателе вариант: 'A' | 'B'
 };
 export const ui = {
   renderOrder() {}, renderChoice() {}, renderAction() {}, renderAfter() {},
