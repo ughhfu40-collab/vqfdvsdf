@@ -84,7 +84,7 @@ out = tempfile.mkdtemp(prefix='ksm_export_')
 op = os.path.join(ROOT, 'data', 'open')
 subprocess.run([sys.executable, os.path.join(HERE, 'export.py'), '--stock', f'{op}/stock_open.csv', '--orders', f'{op}/orders_open.csv',
                 '--questions', f'{op}/questions_open.csv', '--apps', f'{op}/applications_open.csv', '--dialogs', f'{op}/dialogs_open.csv',
-                '--reservations', s.res_path, '--iters', '5000', '--out', out], check=True, capture_output=True)
+                '--reservations', s.res_path, '--iters', '5000', '--seeds', '1,2', '--improve-iters', '5000', '--out', out], check=True, capture_output=True)
 files = sorted(os.listdir(out))
 v = subprocess.run([sys.executable, f'{op}/validate.py', f'{op}/stock_open.csv', f'{op}/orders_open.csv', f'{out}/solution.csv',
                     f'{op}/materials.csv'], capture_output=True, text=True).stdout.strip().splitlines()[-1]

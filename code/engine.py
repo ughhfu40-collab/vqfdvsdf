@@ -224,7 +224,7 @@ def _match_tempered(d, parts, rems, pinned):
     return assign, place
 
 
-def _optimize_material(d, pk, mid, pinned, iters, rng, deadline, excluded, parts_subset=None, rems_subset=None):
+def _optimize_material(d, pk, mid, pinned, iters, rng, deadline, excluded, parts_subset=None, rems_subset=None, anytime=False):
     parts = [p for p in d.P if d.P[p]['material_id'] == mid and (parts_subset is None or p in parts_subset or p in pinned)]
     rems = [r for r in d.S if d.S[r]['material_id'] == mid and r not in excluded and (rems_subset is None or r in rems_subset)]
     if d.tempered(mid):
@@ -267,7 +267,9 @@ def _optimize_material(d, pk, mid, pinned, iters, rng, deadline, excluded, parts
     best_val, best_assign = total(), {r: list(v) for r, v in assign.items()}
     cur_val = best_val
     for it in range(iters):
-        if time.time() > deadline:
+        if time.monotonic() > deadline:
+            if anytime:  # вернуть лучший найденный план: он полный и допустимый
+                break
             raise Timeout()
         snapshot = {r: list(v) for r, v in assign.items()}
         usedr = [r for r in rems if assign[r]]
@@ -300,9 +302,10 @@ def _optimize_material(d, pk, mid, pinned, iters, rng, deadline, excluded, parts
     return {r: v for r, v in best_assign.items() if v}, place
 
 
-def solve(d, pinned=None, iters=400, seed=1, time_limit=120.0, excluded=(), packer=None):
+def solve(d, pinned=None, iters=400, seed=1, time_limit=120.0, excluded=(), packer=None, deadline=None, anytime=False):
     """pinned: {pid: rid} — принудительно зафиксированные детали. excluded: остатки, которые нельзя трогать
-    (зарезервированы под другие заказы). Бросает Timeout, если не уложились в time_limit."""
+    (зарезервированы под другие заказы). Бросает Timeout, если не уложились в time_limit;
+    с anytime=True вместо этого возвращает лучший план, найденный к сроку (deadline — по time.monotonic())."""
     pinned = dict(pinned or {})
     excluded = set(excluded)
     pk = packer or Packer(d)
@@ -316,25 +319,26 @@ def solve(d, pinned=None, iters=400, seed=1, time_limit=120.0, excluded=(), pack
     for r, ps in byr.items():
         if pk.pack(r, ps) is None:
             raise ValueError(f'закреплённые детали {ps} не помещаются вместе в {r}')
-    deadline = time.time() + time_limit
+    deadline = deadline if deadline is not None else time.monotonic() + time_limit
     assign, place = {}, {}
     for mid in sorted(d.mats):
         rng = random.Random(f'{seed}-{mid}')
         pm = {p: r for p, r in pinned.items() if d.P[p]['material_id'] == mid}
-        a, pl = _optimize_material(d, pk, mid, pm, iters, rng, deadline, excluded)
+        a, pl = _optimize_material(d, pk, mid, pm, iters, rng, deadline, excluded, anytime=anytime)
         assign.update(a)
         place.update(pl)
     return Plan(d, assign, place, {'seed': seed, 'iters': iters, 'pinned': pinned})
 
 
 def solve_material(d, mid, pinned=None, iters=400, seed=1, time_limit=60.0, excluded=(), packer=None,
-                   parts_subset=None, rems_subset=None):
+                   parts_subset=None, rems_subset=None, deadline=None, anytime=False):
     """Тот же оптимизатор, но только для одного материала (материалы независимы).
     parts_subset / rems_subset ограничивают задачу частью деталей и остатков (для локальной перестройки)."""
     pk = packer or Packer(d)
     rng = random.Random(f'{seed}-{mid}')
-    return _optimize_material(d, pk, mid, dict(pinned or {}), iters, rng, time.time() + time_limit, set(excluded),
-                              parts_subset, rems_subset)
+    dl = deadline if deadline is not None else time.monotonic() + time_limit
+    return _optimize_material(d, pk, mid, dict(pinned or {}), iters, rng, dl, set(excluded),
+                              parts_subset, rems_subset, anytime=anytime)
 
 
 if __name__ == '__main__':

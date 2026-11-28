@@ -127,5 +127,31 @@ for m in sorted({a['manager'] for a in apps}):
 check('5. показатели M1–M5 совпадают с независимым расчётом по CSV', not bad and len(mine) == 5,
       '; '.join(bad) or ', '.join(f"{m}: {r['заявок']} заявок, конверсия {r['конверсия']:.1%}" for m, r in mine.items()))
 
+# ---- 6. экспорт: короткий срок и неудачный кандидат не ломают полный комплект
+import export as ex, hashlib, subprocess, time as _t
+op = os.path.join(ROOT, 'data', 'open')
+eo = tempfile.mkdtemp(prefix='ksm_exp_short_')
+argv = ['--stock', f'{op}/stock_open.csv', '--orders', f'{op}/orders_open.csv', '--questions', f'{op}/questions_open.csv',
+        '--apps', os.path.join(ROOT, 'rehearsal_open', 'applications_260_nolabel.csv'), '--dialogs', f'{op}/dialogs_open.csv']
+t1 = _t.monotonic()
+rc = ex.main(argv + ['--out', eo, '--budget', '2', '--seeds', '1,2,3'])
+el = _t.monotonic() - t1
+vres = subprocess.run([sys.executable, f'{op}/validate.py', f'{op}/stock_open.csv', f'{op}/orders_open.csv', f'{eo}/solution.csv',
+                       f'{op}/materials.csv'], capture_output=True, text=True).stdout.strip().splitlines()[-1]
+check('6a. --budget 2: полный комплект из 5 файлов, validate.py без ошибок, срок соблюдён',
+      rc == 0 and sorted(f for f in os.listdir(eo) if f.endswith('.csv')) == sorted(ex.FILES) and 'invalid=0' in vres and el < 20,
+      f'{el:.1f} с, {vres}')
+before = {f: hashlib.sha1(open(os.path.join(eo, f), 'rb').read()).hexdigest() for f in ex.FILES}
+A = ex.argparse.Namespace(out=eo, stock=f'{op}/stock_open.csv', orders=f'{op}/orders_open.csv', questions=f'{op}/questions_open.csv',
+                          apps=argv[7], dialogs=f'{op}/dialogs_open.csv', materials=f'{op}/materials.csv',
+                          buyers=os.path.join(ROOT, 'buyers_top50.csv'))
+dd = ex.Data(A.stock, A.orders, A.materials)
+bad_plan = ex.Plan(dd, {}, {})
+ok_bad, _ = ex._stage_and_promote(A, dd, bad_plan, {}, [], {'answers.csv': (['id', 'answer'], []), 'picks.csv': (['app_id'], []),
+                                                           'verdicts.csv': (['id', 'verdict', 'correct'], [])}, 'broken')
+after = {f: hashlib.sha1(open(os.path.join(eo, f), 'rb').read()).hexdigest() for f in ex.FILES}
+check('6b. кандидат, не прошедший check_submission, не заменяет прежний комплект',
+      not ok_bad and before == after and not any(x.startswith('.stage') for x in os.listdir(eo)))
+
 print(f'ИТОГ: {n} проверок, ' + ('все пройдены' if ok_all else 'есть ошибки'))
 sys.exit(0 if ok_all else 1)
