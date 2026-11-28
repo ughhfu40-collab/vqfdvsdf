@@ -24,6 +24,9 @@ def _qty(q, item):
     own = set(re.findall(r'\d+', item['название'])) if item else set()
     n = re.sub(r'\d+\s*x\s*\d+(\s*x\s*\d+)?', ' ', n)          # размеры
     n = re.sub(r'\bот\s+\d+', ' ', n)                            # «от 100 штук» — порог опта
+    m = re.search(r'\b(\d{1,5})\s*(лист|шт)', n)                  # «4 листа», «30 шт» — явное количество
+    if m and int(m.group(1)) > 0:
+        return int(m.group(1))
     for m in re.finditer(r'\b(\d{1,5})\b(?!\s*(мм|см|вт|w|м\b|метр|%|процент|дн|день|дней))', n):
         if m.group(1) not in own and int(m.group(1)) > 0:
             return int(m.group(1))
@@ -41,13 +44,25 @@ def _unknown_word(cat, q):
     это была бы цена не того товара."""
     stop = {'скольк', 'стоит', 'стоят', 'почем', 'цен', 'нужн', 'надо', 'хочу', 'купит', 'будет', 'выйдет', 'какая',
             'какой', 'подскажит', 'пожалуйст', 'здравствуйт', 'добр', 'ден', 'метр', 'квадратн', 'квадрат', 'лист',
-            'листом', 'целик', 'цел', 'штук', 'размер', 'есть', 'вас', 'нас', 'мне', 'для', 'это', 'сумм', 'заказ'}
+            'листом', 'целик', 'цел', 'штук', 'размер', 'есть', 'вас', 'нас', 'мне', 'для', 'это', 'сумм', 'заказ',
+            'розниц', 'розничн', 'оптов', 'оптом', 'стоимост', 'посчитайт', 'посчитат', 'рассчитайт', 'нужен', 'нужна',
+            'сколько', 'дайте', 'скажит', 'интересует', 'интересуют', 'возьм', 'возьмем', 'купим', 'берем', 'общая',
+            'итого', 'получится', 'обойдется', 'обойдет', 'скольк', 'хотел', 'хотим', 'можно', 'тысяч', 'метров', 'метра'}
+    from pricing import SYN
     vocab = {w for i in cat.items for w in i['_tok'] + i['_code']}
     for w in tokens(q):
-        s = stem(w)
-        if w.isalpha() and len(w) >= 5 and s not in stop and not any(s.startswith(v) or v.startswith(s) for v in vocab if len(v) >= 4):
-            return w
+        s = SYN.get(stem(w), stem(w))
+        if not w.isalpha() or len(w) < 5 or len(s) < 4 or s in stop or s in vocab:
+            continue
+        if any(len(v) >= 4 and len(s) >= 4 and (s.startswith(v) or v.startswith(s)) for v in vocab):
+            continue
+        return w
     return None
+
+
+def _partial(cat, q, item):
+    """Найден ли товар по части слов названия (не все слова позиции есть в вопросе)."""
+    return any(sc[3] is item and sc[0] < 1.0 for sc in cat._score(q))
 
 
 def answer(cat: Catalog, q: str) -> str:
@@ -77,7 +92,9 @@ def answer(cat: Catalog, q: str) -> str:
             s += f' {fmt_num(L).replace(",00", "")} м × {fmt(rate)} ₸ = {fmt(L * rate)} ₸. Окончательную цену подтвердит менеджер.'
         return s
     item, st, note = cat.find(q)
-    if st != 'ok' and _unknown_word(cat, q):
+    # Слово, которого нет ни в одной позиции («матовое», «триплекс»), при неполном совпадении названия:
+    # иначе ответ был бы ценой другого товара.
+    if (st != 'ok' or _partial(cat, q, item)) and _unknown_word(cat, q):
         return 'Здравствуйте! Такой позиции нет в нашей базе. ' + MANAGER
     thick = set(re.findall(r'\b(\d{1,2})\s*мм', n))
     if st == 'ambiguous' and thick:
@@ -113,9 +130,10 @@ def answer(cat: Catalog, q: str) -> str:
         area = d[0] * d[1] / 1e6
         return (f'Здравствуйте! {name}, {d[0]}×{d[1]} мм: {fmt_num(area)} м² × {fmt(m2)} ₸/м² = {fmt(area * m2)} ₸. '
                 'Это предварительная цена, окончательную подтвердит менеджер.')
-    per_m2 = any(w in n for w in ('м2', 'м²', 'метр', 'квадрат'))
+    per_m2 = bool(re.search(r'м2|м²|метр|квадратн|\bквадрат\b|\bкв\b', n))  # «квадратик» — название, не м²
     own = norm(item['название'])
-    wants_sheet = re.search(r'цел\w* лист|лист\w* целик|за лист|цен\w* лист|листом', n) or ('лист' in n and 'лист' not in own)
+    wants_sheet = (re.search(r'цел\w* лист|лист\w* целик|за лист|цен\w* лист|листом|\d+\s*лист(а|ов)\b|\bлист(а|ов)\b', n)
+                   or ('лист' in n and 'лист' not in own))
     if wants_sheet and not per_m2:
         if sheet:
             k = _qty(q, item)
