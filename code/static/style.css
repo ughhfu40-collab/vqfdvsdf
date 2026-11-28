@@ -293,6 +293,30 @@ tbody tr:hover{background:#f8fafb}
 .msg[data-kind="err"]::before{content:"✕ "}
 .msg[data-kind="busy"]{background:var(--blue-tint);color:var(--blue)}
 
+/* сравнение идёт: компактный статус внутри блока решения */
+.pending{display:flex;align-items:center;gap:var(--s2);padding:var(--s2) var(--s3);background:var(--surface);border:1px solid var(--line-2);border-radius:var(--r-sm);font-weight:600;color:var(--ink)}
+.pending #cmpElapsed{margin-inline-start:auto;font-variant-numeric:tabular-nums;color:var(--ink-3);font-weight:500}
+.spin{inline-size:14px;block-size:14px;border-radius:50%;border:2px solid var(--glass-2);border-top-color:var(--blue);flex:none}
+@media (prefers-reduced-motion:no-preference){.spin{animation:spin .9s linear infinite}}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* главная: вопрос посетителю, два действия, компактное внедрение */
+.lead-q{font-size:1.3rem;line-height:1.35;color:#fff;font-weight:600;max-width:34ch}
+.lead-s{font-size:1rem;color:#c5ced3}
+.btn-ghost{background:transparent;color:#fff;border-color:#3b4955;min-height:52px;padding-inline:var(--s5);font-size:1.0625rem}
+.btn-ghost:hover{border-color:var(--silver)}
+.hero .btn-ghost:focus-visible{outline-color:#8fb8ff}
+.rollout{margin-block-start:var(--s6)}
+.steps-compact{gap:var(--s3)}
+.steps-compact li{padding:var(--s3) var(--s4);gap:var(--s1)}
+.steps-compact b{font-size:var(--t-body)}
+.steps-compact li>span:not(.step-when){font-size:var(--t-cap)}
+.scheme svg .dim{shape-rendering:crispEdges}
+/* «Вопросы»: загрузка и пустое состояние */
+.pending-line{display:flex;align-items:center;gap:var(--s2);color:var(--ink-2)}
+.empty-state{display:flex;flex-direction:column;gap:var(--s1)}
+.empty-state b{font-size:var(--t-h2)}
+
 /* ---------- ДАННЫЕ И ОЧЕРЕДЬ ВОПРОСОВ ---------- */
 .badge{display:inline-grid;place-items:center;min-inline-size:20px;block-size:20px;margin-inline-start:6px;padding:0 6px;border-radius:999px;background:#e8a33a;color:var(--graphite);font-size:.75rem;font-weight:800}
 .btn-2.danger{color:var(--err);border-color:#f0c2bd}

@@ -31,7 +31,10 @@ function figure(r, width) {
   };
   let s = `<svg viewBox="${-pad} ${-pad} ${W + pad + 8 * k} ${H + pad + 30 * k}" role="img" aria-labelledby="homeFigCap">`;
   s += dim(0, -16 * k, W, -16 * k, `${W} мм`) + dim(-16 * k, 0, -16 * k, H, `${H} мм`, true);
-  s += `<rect x="0" y="0" width="${W}" height="${H}" fill="#14212a" stroke="#d5d9da" stroke-width="${1.5 * k}"/>`;
+  // та же штриховка стекла, что на схемах заказа
+  s += `<defs><pattern id="hg" width="${12 * k}" height="${12 * k}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">` +
+       `<rect width="${12 * k}" height="${12 * k}" fill="#14212a"/><line x1="0" y1="0" x2="0" y2="${12 * k}" stroke="#5d94b3" stroke-opacity=".28" stroke-width="${2 * k}"/></pattern></defs>`;
+  s += `<rect x="0" y="0" width="${W}" height="${H}" fill="url(#hg)" stroke="#d5d9da" stroke-width="${1.5 * k}"/>`;
   s += `<rect x="${px}" y="${py}" width="${pw}" height="${ph}" fill="#0050c0"/>`;
   s += `<text x="${px + pw / 2}" y="${py + ph / 2 - fs * 0.25}" text-anchor="middle" fill="#fff" style="font-size:${fs * 1.15}px;font-weight:700">${esc(r.part)} · деталь заказа</text>`;
   s += `<text x="${px + pw / 2}" y="${py + ph / 2 + fs * 1.15}" text-anchor="middle" fill="#dbe6ff" style="font-size:${fs}px">${r.size[0]} × ${r.size[1]} мм</text>`;

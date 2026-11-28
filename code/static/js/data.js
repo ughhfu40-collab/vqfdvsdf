@@ -74,6 +74,7 @@ export async function refreshQueueCount() {
 }
 
 export async function loadQueue() {
+  $('#queueList').innerHTML = '<p class="block pending-line" role="status"><span class="spin" aria-hidden="true"></span>Загружаю вопросы…</p>';
   const q = await refreshQueueCount();
   const open = q.filter(x => x.status === 'open').reverse(), done = q.filter(x => x.status === 'done').reverse();
   const item = x => `<li class="q-item${x.status === 'done' ? ' is-done' : ''}">
@@ -83,7 +84,7 @@ export async function loadQueue() {
     <p class="cap">Ассистент ответил клиенту: ${esc(x.answer)}</p></li>`;
   $('#queueList').innerHTML = (open.length
     ? `<ul class="q-list">${open.map(item).join('')}</ul>`
-    : '<p class="block">Новых вопросов нет. Сюда попадают вопросы из поля «Вопрос клиента», на которые в базе знаний нет ответа.</p>') +
+    : '<div class="block empty-state"><b>Нет вопросов, требующих ответа</b><p class="cap">Сюда попадают вопросы из поля «Вопрос клиента» в заказе, на которые в базе знаний нет ответа.</p></div>') +
     (done.length ? `<details class="more"><summary>Обработанные (${done.length})</summary><ul class="q-list">${done.map(item).join('')}</ul></details>` : '');
   $('#queueList').querySelectorAll('[data-done]').forEach(b => (b.onclick = async () => {
     b.disabled = true;

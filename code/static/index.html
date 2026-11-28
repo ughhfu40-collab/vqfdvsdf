@@ -46,9 +46,11 @@
       <div class="hero-copy">
         <p class="kicker">KSM · КазСтеклоМонтаж · рабочее место менеджера</p>
         <h1 id="homeTitle">Больше заказов из&nbsp;того&nbsp;же стекла</h1>
-        <p class="lead">Менеджер открывает заказ и сразу видит, какой остаток со склада взять, где он лежит и сколько стоит деталь для клиента.</p>
+        <p class="lead lead-q">Для заказа подходят два остатка. Какой выбрать, чтобы следующему заказу тоже хватило стекла?</p>
+        <p class="lead lead-s">KSM сравнивает два полных плана раскроя, показывает место остатка на складе и цену для клиента.</p>
         <div class="cta">
-          <a class="btn btn-lg" id="openWork" href="/?order=O020&amp;part=P0052">Открыть рабочее место</a>
+          <a class="btn btn-lg" id="openWork" href="/?order=O020&amp;part=P0052">Сравнить два остатка</a>
+          <button class="btn-2 btn-ghost" type="button" id="homeSearch">Найти заказ</button>
           <a class="hero-link" href="#rollout" id="howLink">Как внедрить</a>
         </div>
       </div>
@@ -78,10 +80,10 @@
 
   <section id="rollout" class="rollout" aria-labelledby="rolloutTitle">
     <h2 id="rolloutTitle" class="sect-title">Первая неделя внедрения</h2>
-    <ol class="steps">
-      <li><span class="step-when">День 1</span><b>Один менеджер, один стеллаж</b><span>Обмерить остатки: материал, размеры, ячейка. Загрузить склад и пробные заказы CSV.</span><span class="step-out">Итог: склад стеллажа в системе</span></li>
-      <li><span class="step-when">Дни 2–4</span><b>Работа по экрану</b><span>Сверять подбор с тем, что лежит на полке, замерять время на заказ. Сверить каталог с прайсом; ответы ассистента — черновики менеджера.</span><span class="step-out">Итог: время и площадь со склада по каждому заказу</span></li>
-      <li><span class="step-when">День 5</span><b>Решение</b><span>Сравнить время подбора, площадь со склада и число новых листов на сопоставимых заказах.</span><span class="step-out">Итог: подключать ли следующий стеллаж</span></li>
+    <ol class="steps steps-compact">
+      <li><span class="step-when">День 1</span><b>Один стеллаж</b><span>Обмерить остатки, загрузить склад и пробные заказы.</span></li>
+      <li><span class="step-when">Дни 2–4</span><b>Работа по экрану</b><span>Сверять подбор с полкой, замерять время, сверить прайс.</span></li>
+      <li><span class="step-when">День 5</span><b>Решение</b><span>Время подбора, площадь со склада, новые листы — подключать ли следующий стеллаж.</span></li>
     </ol>
     <p class="fine">Запуск локальный: <code>python3 code/app.py</code> на компьютере менеджера, без облака и платных сервисов. Проект подготовила команда «Котопес» для кейса KSM на хакатоне GENESIS; КазСтеклоМонтаж его не внедряла и не утверждала.</p>
   </section>

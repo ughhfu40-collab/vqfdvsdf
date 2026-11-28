@@ -2,7 +2,7 @@
 import { $, NBSP, fmt, fm2, pct, sz, esc, focusOn } from './format.js';
 import * as api from './api.js';
 import { st, ui, cur } from './state.js';
-import { renderChoice, runCompare } from './schemes.js';
+import { renderChoice, runCompare, clearCompareCache } from './schemes.js';
 import { renderAction, renderAfter } from './actions.js';
 import { initTools } from './tools.js';
 import { initOrderPicker } from './order-picker.js';
@@ -15,6 +15,14 @@ let orderRequest = 0;
 const LIMIT = qs.get('limit'); // проверка состояния «сравнить не удалось»: ?limit=0.0001 (секунды на план)
 
 Object.assign(ui, {
+  // Свежая карточка заказа (резерв, версия плана) без запуска сравнения
+  async refreshOrder() {
+    if (!st.card) return;
+    const order = st.card.order, part = st.focus;
+    st.S = await api.getState();
+    const card = await api.getOrder(order, part);
+    if (st.card && st.card.order === order) { st.card = card; renderOrder(); }
+  },
   refreshQueue: refreshQueueCount,
   openOrder, renderOrder, renderChoice, renderAction, renderAfter,
   runCompare: (part, A, B, seed) => runCompare(part, A, B, seed, LIMIT),
@@ -104,7 +112,7 @@ async function openOrder(id, part) {
     const qa = qs.get('A'), qb = qs.get('B'), fromUrl = qa && qb && qa !== qb && c.includes(qa) && c.includes(qb) && qs.get('part') === f.part;
     const A = fromUrl ? qa : isDemo && c.includes(demo.A) ? demo.A : c.includes(f.baseline?.id) ? f.baseline.id : c[0];
     const B = fromUrl ? qb : isDemo && c.includes(demo.B) && demo.B !== A ? demo.B : c.find(x => x !== A);
-    await ui.runCompare(f.part, A, B, isDemo ? demo.seed : 1);
+    ui.runCompare(f.part, A, B, isDemo ? demo.seed : 1);   // не ждём: заказ уже на экране по текущему плану
   } else {
     st.view = c.length ? 'one' : 'none';
     renderChoice(); renderAction();
@@ -167,11 +175,11 @@ async function loadManagers() {
   const noLabel = m.some(r => r.доля_вернувшихся_60д == null);
   $('#mgrNote').hidden = !noLabel;
   $('#mgrNote').textContent = noLabel
-    ? '«—» в колонке «Вернувшиеся за 60 дней»: в загруженном файле заявок нет колонки «вернулся_за_60_дней» (или она заполнена не во всех строках). '
-      + 'Так устроен рабочий файл без метки: долю вернувшихся по нему посчитать нельзя. Остальные показатели посчитаны по этому файлу; уточняем у организаторов, как оценивать эту колонку.'
+    ? '«Нет данных» в колонке «Вернувшиеся за 60 дней»: в загруженном файле заявок нет колонки «вернулся_за_60_дней» (или она заполнена не во всех строках). '
+      + 'Так устроен рабочий файл без метки: долю вернувшихся по нему посчитать нельзя — организаторы разрешили «нет данных». Остальные показатели посчитаны по этому файлу.'
     : '';
   $('#mgr').innerHTML = `<table><thead><tr><th scope="col">Менеджер</th><th scope="col">Заявок</th><th scope="col">Время ответа, мин</th><th scope="col">Конверсия</th><th scope="col">Вернувшиеся за 60 дней</th><th scope="col">Повторные</th><th scope="col">Средний чек (продажи)</th><th scope="col">Средняя сумма заявки</th><th scope="col">Жалобы</th><th scope="col">Скидки</th></tr></thead><tbody>${m.map(r =>
-    `<tr><th scope="row">${r.manager}</th><td>${r.заявок}</td><td>${fm2(r.среднее_время_ответа_мин, 1)}</td><td>${p(r.конверсия)}</td><td>${r.доля_вернувшихся_60д != null ? p(r.доля_вернувшихся_60д) : '—'}</td><td>${p(r.доля_повторных)}</td><td>${fmt(r.средний_чек_продажи)}${NBSP}₸</td><td>${fmt(r.средняя_сумма_заявки)}${NBSP}₸</td><td>${p(r.доля_жалоб)}</td><td>${p(r.доля_со_скидкой)}</td></tr>`).join('')}</tbody></table>`;
+    `<tr><th scope="row">${r.manager}</th><td>${r.заявок}</td><td>${fm2(r.среднее_время_ответа_мин, 1)}</td><td>${p(r.конверсия)}</td><td>${r.доля_вернувшихся_60д != null ? p(r.доля_вернувшихся_60д) : '<span class="muted">нет данных</span>'}</td><td>${p(r.доля_повторных)}</td><td>${fmt(r.средний_чек_продажи)}${NBSP}₸</td><td>${fmt(r.средняя_сумма_заявки)}${NBSP}₸</td><td>${p(r.доля_жалоб)}</td><td>${p(r.доля_со_скидкой)}</td></tr>`).join('')}</tbody></table>`;
 }
 
 async function loadStock() {
@@ -188,13 +196,15 @@ $('#addBtn').onclick = async () => {
     st.S = await api.getState(); ui.refreshPlanState(); loadStock();
   } catch (e) { msg('#addMsg', `Не удалось добавить: ${e.message}`, 'err'); }
 };
-initData(async () => { resetHome(); clearLife(); st.card = null; await init(); });
+initData(async () => { resetHome(); clearLife(); clearCompareCache(); st.card = null; await init(); });
 
 let rt;
 addEventListener('resize', () => {
   clearTimeout(rt);
   rt = setTimeout(() => { if (st.card && $('#choice').getAttribute('aria-busy') === 'false' && !$('#t-order').hidden) renderChoice(); }, 150);
 });
+
+$('#homeSearch').onclick = () => $('#orderSearch').click();  // второе действие главной — обычный поиск
 
 initOrderPicker(order => {
   if ($('#t-order').hidden) showTab('order');

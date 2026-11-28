@@ -14,7 +14,7 @@ export const getOrder = (id, part) =>
   call(`/api/order?id=${encodeURIComponent(id)}${part ? '&part=' + encodeURIComponent(part) : ''}`);
 export const compare = (part, A, B, seed, timeLimit) =>
   call('/api/compare', { part, A, B, seed, ...(timeLimit ? { time_limit: +timeLimit } : {}) });
-export const reserve = (part, remnant, plan_csv) => call('/api/reserve', { part, remnant, plan_csv });
+export const reserve = (part, remnant, plan_csv, version) => call('/api/reserve', { part, remnant, plan_csv, version });
 export const useRemnant = part => call('/api/use', { part });
 export const unreserve = part => call('/api/unreserve', { part });
 export const managers = () => call('/api/managers');
@@ -31,3 +31,4 @@ export const uploadFiles = files => call('/api/upload_files', { files });
 export const restore = id => call('/api/restore', id ? { id } : {});
 export const queue = () => call('/api/queue');
 export const queueDone = id => call('/api/queue/done', { id });
+export const cancelCompares = keep => call('/api/compare/cancel', { keep }).catch(() => null);

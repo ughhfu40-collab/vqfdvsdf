@@ -3,13 +3,15 @@ import { $, NBSP, fmt, fm2, esc, focusOn } from './format.js';
 import * as api from './api.js';
 import { st, ui, cur } from './state.js';
 import { clearLife } from './life.js';
+import { clearCompareCache } from './schemes.js';
 
 // Какой остаток предлагать основной кнопкой: рекомендованный вариант сравнения или остаток проверенного плана.
 function target() {
   const f = cur(), { cmp } = st;
+  if (st.view === 'pending') return { pending: true };   // пока идёт сравнение, резерв не предлагаем
   if (st.view === 'compare' && cmp.status !== 'unavailable') {
     const t = st.sel || cmp.better || 'A';
-    return { rid: cmp[t], csv: cmp.validation[t].csv };
+    return { rid: cmp[t], csv: cmp.validation[t].csv, version: cmp.version };
   }
   if (f.baseline) return { rid: f.baseline.id, csv: null };
   if (f.candidates.length) return { rid: f.candidates[0].id, csv: null };
@@ -18,6 +20,7 @@ function target() {
 
 async function reload() {
   clearLife(); // план мог измениться после резерва
+  clearCompareCache();
   st.S = await api.getState();
   st.card = await api.getOrder(st.card.order, st.focus);
   ui.refreshPlanState(); ui.renderOrder(); renderAction(); renderAfter();
@@ -35,7 +38,7 @@ function priceBlock(f) {
       <dt>Формула</dt><dd>${f.size[0]}${NBSP}×${NBSP}${f.size[1]}${NBSP}мм = ${fm2(q.area_m2)}${NBSP}м² × ${fmt(q.tariff)}${NBSP}₸ = <b>${fmt(q.price)}${NBSP}₸</b></dd>
       <dt>Источник</dt><dd>${esc(q.source_file || 'ksm_knowledge_base.json')}: ${esc(q.source || '')}. Окончательную цену подтверждает менеджер.</dd></dl>`
     : `<p>${esc(q.note)}</p><p class="cap">${esc(q.rule)}</p>`;
-  return `<details class="quote" id="priceDetails"><summary><span class="q-label">Цена для клиента<small>предварительно, по каталогу KSM</small></span> ${value} <span class="how">Как посчитано</span></summary>
+  return `<details class="quote" id="priceDetails"><summary><span class="q-label">Предварительная цена клиенту<small>по каталогу KSM, подтверждает менеджер</small></span> ${value} <span class="how">Как посчитано</span></summary>
     <div class="calc">${client}
     <p class="cap">Не путать с «Ценой выбора»: стоимость замещённого материала для KSM — ${fm2(k.area_m2)}${NBSP}м² × ${fmt(k.tariff)}${NBSP}₸ (materials.csv) = ${fmt(k.cost)}${NBSP}₸. Это не цена клиенту и не прибыль.</p></div></details>`;
 }
@@ -49,6 +52,8 @@ export function renderAction() {
       : `<p class="ok-line">✓ ${res.remnant} в резерве под заказ ${res.order}</p>
         <p class="cap">${esc(res.at)}. Убран из продажи и из предложений другим заказам. Ответ клиенту и напоминание — ниже.</p>
         <div class="reserved"><button class="btn-2" id="useBtn">Списать ${res.remnant} после раскроя</button></div>`;
+  } else if (tgt && tgt.pending) {
+    main = `<div class="btn-row"><button class="btn btn-lg" disabled>Зарезервировать</button><span class="cap">Кнопка станет активной после сравнения</span></div>`;
   } else if (tgt) {
     const place = (f.candidates.find(c => c.id === tgt.rid) || {}).place || '';
     main = `<div class="btn-row"><button class="btn btn-lg" id="pickBtn">Зарезервировать ${tgt.rid}</button><span class="place"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4h16v16H4zM4 10h16M4 16h16"/></svg>${esc(place)}</span></div>
@@ -65,12 +70,20 @@ export function renderAction() {
     btn.disabled = true;
     $('#actMsg').textContent = 'Резервирую…';
     try {
-      await api.reserve(st.focus, rid, csv);
+      await api.reserve(st.focus, rid, csv, tgt.version);
       await reload();
       focusOn('#afterTitle');
       $('#after').scrollIntoView({ block: 'start' }); // шаг 1 (резерв) виден над ответом и напоминанием
     } catch (e) {
       btn.disabled = false;
+      if (/устарело/.test(e.message)) {   // план сменился после расчёта — пересчитываем, резерв по старому не делаем
+        $('#actMsg').textContent = 'Сравнение устарело — пересчитываю…';
+        clearCompareCache();
+        const x = st.cmp && st.cmp.retry;
+        await ui.refreshOrder();
+        if (x) ui.runCompare(x.part, x.A, x.B, x.seed);
+        return;
+      }
       $('#actMsg').textContent = `Не удалось зарезервировать: ${e.message}. Выберите другой остаток.`;
     }
   };

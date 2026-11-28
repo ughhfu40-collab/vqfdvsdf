@@ -90,6 +90,8 @@ class Store:
                              'Восстановите их из папки backups или запустите с --reset (вернёт демоданные).')
         self.validator = load_validator()
         self.compare_cache = {}
+        self.inflight = {}      # ключ сравнения → threading.Event: одинаковый расчёт идёт один раз
+        self.version = 0        # растёт при каждой смене плана, резервов или данных
         self.demo_cfg = json.load(open(os.path.join(ROOT, 'data', 'demo_case.json'), encoding='utf8'))
         self.reload()
 
@@ -228,6 +230,7 @@ class Store:
             self.plan = solve(self.d, pinned=self.pinned(), iters=self.iters, time_limit=900, packer=self.packer)
             print(f'  готово за {time.time() - t:.0f} с', flush=True)
         self.check = validate_plan(self.d, self.plan, self.plan_path, self.validator)
+        self.version = getattr(self, 'version', 0) + 1  # сравнения прежней версии устарели
 
     def adopt(self, plan_csv):
         """Принять уже проверенный план сравнения как базовый (после резерва)."""
@@ -237,14 +240,15 @@ class Store:
         self.reload()
 
     # ------------------------------------------------------------ карточка заказа
-    def remnant_view(self, rid, plan=None):
+    def remnant_view(self, rid, plan=None, d=None):
         plan = plan or self.plan
-        s = self.d.S[rid]
+        d = d or self.d
+        s = d.S[rid]
         res = self.reservations
-        return dict(id=rid, place=s['место'], size=self.d.rdims(rid), material=s['material_id'], defect=s['дефект'] == '1',
+        return dict(id=rid, place=s['место'], size=d.rdims(rid), material=s['material_id'], defect=s['дефект'] == '1',
                     age=int(s['возраст_дней']),
-                    parts=[dict(part=p, order=self.d.order_of[p], x=plan.place[p][1], y=plan.place[p][2], rot=plan.place[p][3],
-                                size=self.d.dims(p)) for p in plan.assign.get(rid, [])],
+                    parts=[dict(part=p, order=d.order_of[p], x=plan.place[p][1], y=plan.place[p][2], rot=plan.place[p][3],
+                                size=d.dims(p)) for p in plan.assign.get(rid, [])],
                     reserved=[dict(part=p, order=v['order'], status=v['status']) for p, v in res.items() if v['remnant'] == rid])
 
     def quote(self, pid):
@@ -307,7 +311,7 @@ class Store:
                        else 'Цену на ' + ', '.join(f"«{x['material_name']}»" for x in bad) + ' уточню у менеджера. ')
         answer += 'Окончательную стоимость подтвердит менеджер.'
         return dict(order=oid, focus=focus, parts=out, client_answer=answer,
-                    reminder=self.reminder(mid, offer['remnant_id'] if offer else None), offer=offer, plan_check=self.check)
+                    reminder=self.reminder(mid, offer['remnant_id'] if offer else None), offer=offer, plan_check=self.check, version=self.version)
 
     def offer_for(self, mid):
         """Свободный остаток того же материала (не в плане, без резерва) — что предложить клиенту из напоминания."""
@@ -325,29 +329,71 @@ class Store:
 
     # ------------------------------------------------------------ действия
     def compare(self, pid, A, B, time_limit=60.0, seed=1):
-        key = (h(self.plan_path), json.dumps(self.reservations, sort_keys=True), pid, A, B, time_limit, seed)
-        if key in self.compare_cache:
-            return self.compare_cache[key]
-        res = self.reservations
-        pinned = {p: v['remnant'] for p, v in res.items() if p != pid}
-        reserved_other = {v['remnant'] for p, v in res.items() if p != pid and self.d.order_of.get(p) != self.d.order_of[pid]}
-        # остаток, зарезервированный под другой заказ, нельзя предлагать; детали этого заказа держим
-        excluded = {r for r in reserved_other if r not in (A, B)} | ({A, B} & reserved_other)
-        pinned = {p: r for p, r in pinned.items() if r not in excluded}
-        r = compare(self.d, self.plan, pid, A, B, pinned=pinned, excluded=excluded, iters=self.iters, seed=seed, time_limit=time_limit,
-                    validator=self.validator, packer=self.packer, out_dir=os.path.join(ROOT, 'out', 'choice'))
-        if r['status'] != 'unavailable':
-            r['views'] = {tag: {rid: self.remnant_view_from_csv(rid, r['validation'][tag]['csv']) for rid in r['remnants']}
-                          for tag in ('A', 'B')}
-        r['base_check'] = self.check
-        self.compare_cache[key] = r
-        return r
+        """«Цена выбора». Тяжёлый расчёт (десятки секунд при первом открытии) идёт ВНЕ общего LOCK — на снимке данных:
+        заказы, поиск, «Вопросы» и «Менеджеры» в это время отвечают сразу. Одинаковые запросы ждут один расчёт.
+        Результат помечен версией состояния: если пока считали, сменились план, резервы или данные — он не кэшируется
+        и помечается stale, а резерв по нему сервер отклонит."""
+        with LOCK:
+            d, plan, packer, version, check = self.d, self.plan, self.packer, self.version, self.check
+            res = self.reservations
+            key = (version, pid, A, B, time_limit, seed)
+            if key in self.compare_cache:
+                return self.compare_cache[key]
+            ev = self.inflight.get(key)
+            mine = ev is None
+            if mine:
+                ev = self.inflight[key] = threading.Event()
+                ev.cancel = threading.Event()   # отмена: менеджер ушёл к другому заказу
+        if not mine:  # тот же расчёт уже идёт (повторное открытие, двойной клик) — ждём его, не считаем второй раз
+            ev.wait(time_limit + 120)
+            with LOCK:
+                if key in self.compare_cache:
+                    return self.compare_cache[key]
+            return dict(status='unavailable', reason='Сравнение не завершилось — попробуйте ещё раз.', part=pid, A=A, B=B,
+                        version=version, base_check=check)
+        try:
+            if pid not in d.P:
+                raise ValueError('нет такой детали')
+            pinned = {p: v['remnant'] for p, v in res.items() if p != pid}
+            reserved_other = {v['remnant'] for p, v in res.items() if p != pid and d.order_of.get(p) != d.order_of[pid]}
+            # остаток, зарезервированный под другой заказ, нельзя предлагать; детали этого заказа держим
+            excluded = {r_ for r_ in reserved_other if r_ not in (A, B)} | ({A, B} & reserved_other)
+            pinned = {p: r_ for p, r_ in pinned.items() if r_ not in excluded}
+            out = compare(d, plan, pid, A, B, pinned=pinned, excluded=excluded, iters=self.iters, seed=seed, time_limit=time_limit,
+                          validator=self.validator, packer=packer, out_dir=os.path.join(ROOT, 'out', 'choice'), cancel=ev.cancel)
+            if out['status'] != 'unavailable':
+                out['views'] = {tag: {rid: self.remnant_view(rid, plan_from_csv(d, os.path.join(ROOT, out['validation'][tag]['csv'])), d=d)
+                                      for rid in out['remnants']} for tag in ('A', 'B')}
+            out['base_check'] = check
+            out['version'] = version
+            with LOCK:
+                out['stale'] = version != self.version
+                if not out['stale'] and not out.get('cancelled'):
+                    self.compare_cache[key] = out
+            return out
+        finally:
+            with LOCK:
+                self.inflight.pop(key, None)
+            ev.set()
+
+    def cancel_compares(self, keep_part=None):
+        """Отменить идущие сравнения других деталей (интерфейс ушёл к другому заказу) — они не тормозят новое."""
+        n = 0
+        with LOCK:
+            for key, ev in self.inflight.items():
+                if key[1] != keep_part:
+                    ev.cancel.set()
+                    n += 1
+        return n
 
     def remnant_view_from_csv(self, rid, rel):
         return self.remnant_view(rid, plan_from_csv(self.d, os.path.join(ROOT, rel)))
 
-    def reserve(self, pid, rid, plan_csv=None):
+    def reserve(self, pid, rid, plan_csv=None, version=None):
         d = self.d
+        if plan_csv and version is not None and int(version) != self.version:
+            # сравнение посчитано по прежнему плану (резерв, списание, импорт) — по нему резервировать нельзя
+            raise ValueError('сравнение устарело: план изменился после расчёта. Обновляю сравнение — нажмите ещё раз')
         if pid not in d.P or rid not in d.S:
             raise ValueError('нет такой детали или остатка')
         res = self.reservations
@@ -738,7 +784,7 @@ class H(BaseHTTPRequestHandler):
                                                orders=[dict(id=k, parts=len(v), material=d.P[v[0]]['material_id'],
                                                             material_names=list(dict.fromkeys(d.mats[d.P[p]['material_id']]['название'] for p in v)),
                                                             covered=sum(1 for p in v if p in s.plan.place)) for k, v in orders.items()],
-                                               materials=list(d.mats), reservations=s.reservations, open_data=s.open_data()))
+                                               materials=list(d.mats), reservations=s.reservations, open_data=s.open_data(), version=s.version))
                 if u.path == '/api/order':
                     c = s.order_card(q.get('id', ''), q.get('part'))
                     return self.send(200 if c else 404, c or {'error': 'нет такого заказа'})
@@ -784,9 +830,11 @@ class H(BaseHTTPRequestHandler):
         if s is None:
             return self.send(503, {'error': 'Готовлю данные и раскрой — подождите несколько секунд.'})
         try:
+            if u.path == '/api/compare/cancel':
+                return self.send(200, {'cancelled': s.cancel_compares(body.get('keep'))})
+            if u.path == '/api/compare':  # долгий расчёт — без общего LOCK (лок берётся внутри только на снимок и запись)
+                return self.send(200, s.compare(body['part'], body['A'], body['B'], float(body.get('time_limit', 60)), int(body.get('seed', 1))))
             with LOCK:
-                if u.path == '/api/compare':
-                    return self.send(200, s.compare(body['part'], body['A'], body['B'], float(body.get('time_limit', 60)), int(body.get('seed', 1))))
                 if u.path == '/api/quick':
                     return self.send(200, s.quick_find(body))
                 if u.path == '/api/quick/confirm':
@@ -800,7 +848,7 @@ class H(BaseHTTPRequestHandler):
                 if u.path == '/api/restore':
                     return self.send(200, s.restore(body.get('id')))
                 if u.path == '/api/reserve':
-                    return self.send(200, s.reserve(body['part'], body['remnant'], body.get('plan_csv')))
+                    return self.send(200, s.reserve(body['part'], body['remnant'], body.get('plan_csv'), body.get('version')))
                 if u.path == '/api/use':
                     return self.send(200, s.use(body['part']))
                 if u.path == '/api/unreserve':

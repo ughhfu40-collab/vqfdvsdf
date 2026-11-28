@@ -89,8 +89,22 @@ def _local_variant(d, pk, src, dst, mid, pid, target, pinned, excluded, seed, ma
     return None
 
 
+class _Deadline:
+    """Срок решателя с отменой: решатель проверяет «time.monotonic() > deadline»; объект «истекает» по времени или
+    когда менеджер ушёл к другому заказу (cancel). Сам алгоритм раскроя не меняется."""
+
+    def __init__(self, seconds, cancel=None):
+        self.t, self.cancel = time.monotonic() + seconds, cancel
+
+    def __lt__(self, now):  # now > deadline
+        return now > self.t or bool(self.cancel and self.cancel.is_set())
+
+    def __gt__(self, now):
+        return not self.__lt__(now)
+
+
 def compare(d, base, pid, A, B, pinned=None, excluded=(), iters=20000, seed=1, time_limit=60.0,
-            out_dir=None, validator=None, packer=None):
+            out_dir=None, validator=None, packer=None, cancel=None):
     """Возвращает dict со статусом: ok | same | unavailable."""
     validator = validator or load_validator()
     out_dir = out_dir or os.path.join(ROOT, 'out', 'choice')
@@ -111,8 +125,11 @@ def compare(d, base, pid, A, B, pinned=None, excluded=(), iters=20000, seed=1, t
         t = time.time()
         try:
             a, pl = solve_material(d, mid, {**pinned, pid: rid}, iters=iters, seed=seed, time_limit=time_limit,
-                                   excluded=excluded, packer=pk)
+                                   excluded=excluded, packer=pk, deadline=_Deadline(time_limit, cancel))
         except Timeout:
+            if cancel and cancel.is_set():
+                res.update(status='unavailable', cancelled=True, reason='Сравнение отменено: открыт другой заказ.')
+                return res
             secs = f'{time_limit:g}'.replace('.', ',')
             res.update(status='unavailable', reason=f'Решатель не успел построить план {tag} за {secs} с.')
             return res

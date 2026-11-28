@@ -17,14 +17,29 @@ export function hatch(k = 1, id = 'h') {
     `<rect width="${a}" height="${a}" fill="#eef2f4"/><line x1="0" y1="0" x2="0" y2="${a}" stroke="#6b7280" stroke-width="${w}"/></pattern></defs>`;
 }
 
+// Размерные линии остатка: длина сверху, ширина слева — тот же вид, что на схеме главной.
+function dims(W, H, k) {
+  const y = -9 * k, x = -9 * k, t = 3.5 * k, fs = 10.5 * k;
+  return `<g class="dim" stroke="var(--ink-3)" stroke-width="${k}">` +
+    `<line x1="0" y1="${y}" x2="${W}" y2="${y}"/><line x1="0" y1="${y - t}" x2="0" y2="${y + t}"/><line x1="${W}" y1="${y - t}" x2="${W}" y2="${y + t}"/>` +
+    `<line x1="${x}" y1="0" x2="${x}" y2="${H}"/><line x1="${x - t}" y1="0" x2="${x + t}" y2="0"/><line x1="${x - t}" y1="${H}" x2="${x + t}" y2="${H}"/></g>` +
+    `<text x="${W / 2}" y="${y - 3 * k}" text-anchor="middle" fill="var(--ink-2)" style="font-size:${fs}px;font-variant-numeric:tabular-nums">${W}</text>` +
+    `<text transform="translate(${x - 3 * k} ${H / 2}) rotate(-90)" text-anchor="middle" fill="var(--ink-2)" style="font-size:${fs}px">${H}</text>`;
+}
+
 // Схема одного остатка: контур, обрезь 5 мм пунктиром, детали по координатам из движка.
 // o.place=false — не повторять место хранения (оно уже написано рядом с кнопкой).
 export function scheme(r, o = {}) {
   const [W, H] = r.size, w = Math.round(W * SCALE), h = Math.round(H * SCALE), k = 1 / SCALE;
   const suffix = `${o.id}-${encodeURIComponent(r.id)}`;
   const pid = `h-${suffix}`;
-  let s = `<svg width="${w}" height="${h}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="cap-${suffix}">${hatch(k, pid)}`;
-  s += `<rect x="0" y="0" width="${W}" height="${H}" fill="var(--glass-2)" stroke="var(--ink-2)" stroke-width="${1.5 * k}"/>`;
+  // Общий язык схем (как на главной): размерные линии сверху и слева, стекло остатка — светлая штриховка
+  const PX = 24, pad = PX * k, gid = `g-${suffix}`;
+  let s = `<svg width="${w + PX}" height="${h + PX}" viewBox="${-pad} ${-pad} ${W + pad} ${H + pad}" role="img" aria-labelledby="cap-${suffix}">${hatch(k, pid)}`;
+  s += `<defs><pattern id="${gid}" width="${12 * k}" height="${12 * k}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">` +
+       `<rect width="${12 * k}" height="${12 * k}" fill="var(--glass-2)"/><line x1="0" y1="0" x2="0" y2="${12 * k}" stroke="#ffffff" stroke-opacity=".7" stroke-width="${2 * k}"/></pattern></defs>`;
+  s += dims(W, H, k);
+  s += `<rect x="0" y="0" width="${W}" height="${H}" fill="url(#${gid})" stroke="var(--ink-2)" stroke-width="${1.5 * k}"/>`;
   s += `<rect x="5" y="5" width="${W - 10}" height="${H - 10}" fill="none" stroke="var(--ink-2)" stroke-dasharray="${4 * k} ${3 * k}" stroke-width="${k}"/>`;
   for (const p of r.parts) {
     const [pw, ph] = p.size, pw2 = p.rot ? ph : pw, ph2 = p.rot ? pw : ph;
@@ -50,15 +65,16 @@ export function scheme(r, o = {}) {
   const contents = r.parts.map(p => `${p.part} (${p.order}) ${p.size[0]}×${p.size[1]}`).join(', ') || 'пусто';
   const res = (r.reserved || []).map(x => ` · ${x.status === 'used' ? 'списан' : 'резерв'} под ${x.order}`).join('');
   const place = o.place === false ? '' : ` · <span class="muted">${esc(r.place)}</span>`;
-  return `<figure class="scheme" style="inline-size:${Math.max(w, 120)}px">${s}<figcaption id="cap-${suffix}">` +
+  return `<figure class="scheme" style="inline-size:${Math.max(w + PX, 120)}px">${s}<figcaption id="cap-${suffix}">` +
     `<b>${esc(r.id)}</b> <span class="muted">${r.size[0]}×${r.size[1]}</span>${place}${r.defect ? ' · с дефектом' : ''}${res}` +
     `<span class="sr">. На остатке: ${esc(contents)}</span></figcaption></figure>`;
 }
 
 // Ширина колонки схемы: на широком экране — левая колонка, на узком — вся ширина.
 function planWidth() {
-  const w = $('#plan').clientWidth || $('#workspace').clientWidth;
-  return Math.max(w - 2 * 16 - 8, 180); // минус внутренние отступы подложки схем
+  const el = $('#plan'), w = el.clientWidth || $('#workspace').clientWidth;
+  const cs = getComputedStyle(el), pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+  return Math.max(w - pad - 2 * 16 - 8, 180); // минус отступы колонки и подложки схем
 }
 
 // Одна шкала для обоих вариантов: при переключении размеры стекла не прыгают.
@@ -68,10 +84,10 @@ function setScale(groups) {
   const longest = Math.max(...sizes.map(g => g.reduce((s, r) => s + r.size[0], 0)));
   const widest = Math.max(...sizes.map(g => g.length));
   const highest = Math.max(...sizes.flat().map(r => r.size[1]));
-  SCALE = Math.min((avail - (widest - 1) * gap) / longest, schemeH() / highest, 0.34);
+  SCALE = Math.min((avail - (widest - 1) * gap - widest * 24) / longest, schemeH() / highest, 0.34);  // 24 px — размерные линии
 }
 
-const scaleOne = r => (SCALE = Math.min(0.34, schemeH() / r.size[1], (planWidth() - 8) / r.size[0]));
+const scaleOne = r => (SCALE = Math.min(0.34, schemeH() / r.size[1], (planWidth() - 32) / r.size[0]));
 
 function loading(text) {
   $('#choice').innerHTML = `<p class="eyebrow">Цена выбора</p><h2 id="choiceTitle">${text}</h2>`;
@@ -79,19 +95,45 @@ function loading(text) {
   $('#workspace').classList.remove('no-plan');
 }
 
+// Сравнение считается на сервере (при первом открытии — десятки секунд). Пока оно идёт, заказ уже показан по
+// текущему проверенному плану, а поиск и разделы работают. Один и тот же расчёт не запрашивается дважды;
+// ответ для другого заказа (O002 → O023) не перерисовывает экран.
+const inflight = new Map();   // ключ → Promise ответа сервера
+let tick = null;
+export const clearCompareCache = () => inflight.clear();
+
 export async function runCompare(part, A, B, seed, timeLimit) {
   const el = $('#choice');
   const request = ++compareRequest, card = st.card;
-  $('#action').hidden = true;
-  el.setAttribute('aria-busy', 'true');
-  loading('Строю два плана раскроя…');
-  el.insertAdjacentHTML('beforeend', '<p class="muted">Проверяю оба плана validate.py.</p>');
-  let result;
-  try { result = await api.compare(part, A, B, seed, timeLimit); }
-  catch (e) { result = { status: 'unavailable', reason: e.message, part, A, B }; }
-  if (request !== compareRequest || st.card !== card) return;
+  const key = [card.version, part, A, B, seed, timeLimit || ''].join('|');
+  st.view = 'pending';
+  st.pending = { A, B, t0: performance.now() };
+  st.cmp = null;
   st.sel = null;
-  st.cmp = { ...result, seed };
+  el.setAttribute('aria-busy', 'true');
+  renderChoice(); ui.renderAction();
+  clearInterval(tick);
+  tick = setInterval(() => {
+    const t = $('#cmpElapsed');
+    if (!t || st.view !== 'pending') return clearInterval(tick);
+    t.textContent = Math.round((performance.now() - st.pending.t0) / 1000) + ' с';
+  }, 1000);
+  // Расчёты для других деталей больше не нужны — освобождаем процессор для этого заказа
+  for (const k of [...inflight.keys()]) if (k.split('|')[1] !== part) inflight.delete(k);
+  api.cancelCompares(part);
+  if (!inflight.has(key)) {
+    inflight.set(key, api.compare(part, A, B, seed, timeLimit)
+      .catch(e => ({ status: 'unavailable', reason: e.message, part, A, B, failed: true })));
+  }
+  let result = await inflight.get(key);
+  if (result.status === 'unavailable' || result.stale || result.failed || result.cancelled) inflight.delete(key);  // повтор посчитает заново
+  if (request !== compareRequest || st.card !== card) return;   // уже открыт другой заказ или другое сравнение
+  clearInterval(tick);
+  if (result.stale) {
+    result = { status: 'unavailable', part, A, B, reason: 'Пока шёл расчёт, план изменился (резерв, списание или загрузка файлов). Этот результат не используется.' };
+  }
+  st.sel = null;
+  st.cmp = { ...result, seed, retry: { part, A, B, seed, timeLimit } };
   st.view = 'compare';
   el.setAttribute('aria-busy', 'false');
   renderChoice(); ui.renderAction();
@@ -125,7 +167,7 @@ function reason(cmp, sel) {
   const pr = (cmp.only || []).find(o => o.lost_in === other(rec) && o.remnant === othId);
   if (pr) {
     return sel === rec
-      ? `${esc(pr.part)} из ${esc(pr.order)} подходит только к ${esc(othId)}. Выбор ${esc(recId)} оставляет ему этот остаток.`
+      ? `${esc(othId)} остаётся для ${esc(pr.order)}: ${esc(pr.part)} подходит только к нему. Этот план замещает нового стекла на ${fmt(Math.abs(cmp.delta_tg))}${NBSP}₸ больше.`
       : `${esc(pr.part)} из ${esc(pr.order)} подходит только к ${esc(othId)} и вместе с ${esc(cmp.part)} в нём не помещается — уйдёт на новый лист.`;
   }
   return sel === rec
@@ -158,6 +200,17 @@ export function renderChoice() {
     plan.innerHTML = '';
     return;
   }
+  if (st.view === 'pending') {
+    const r = f.baseline || f.candidates[0], { A, B } = st.pending;
+    el.innerHTML = `<p class="eyebrow">Цена выбора</p><h2 id="choiceTitle">${r ? `По текущему плану: ${esc(r.id)}` : 'Режем из нового листа'}</h2>
+      <p class="pending" role="status"><span class="spin" aria-hidden="true"></span>Сравниваем остатки ${esc(A)} и ${esc(B)}… <span id="cmpElapsed">0 с</span></p>
+      <p class="why">${r ? `Сейчас деталь ${esc(f.part)} стоит в проверенном плане на ${esc(r.id)}${r.place ? ` (${esc(r.place)})` : ''}. ` : ''}Рекомендация и разница по материалу появятся, когда оба плана пройдут validate.py. Поиск и другие разделы работают.</p>`;
+    if (r) {
+      scaleOne(r);
+      plan.innerHTML = `<p class="plan-title">Текущий проверенный план</p><div class="schemes">${scheme(r, { focus: f.part, id: 'base', place: false })}</div>`;
+    } else { plan.innerHTML = ''; ws.classList.add('no-plan'); }
+    return;
+  }
   if (st.view === 'one') {
     const r = f.baseline || f.candidates[0];
     el.innerHTML = `<p class="eyebrow">Цена выбора</p><h2 id="choiceTitle">Берём ${esc(r.id)}</h2>
@@ -171,7 +224,8 @@ export function renderChoice() {
     const b = f.baseline;
     el.innerHTML = `<p class="eyebrow">Цена выбора</p><h2 id="choiceTitle">Сравнить не удалось</h2>
       <div class="notice" role="alert"><p>${esc(cmp.reason)}</p>
-      <p>Действует ранее проверенный план: ${pct(S.plan_check.coverage)} площади со склада, ошибок ${S.plan_check.errors}.</p></div>`;
+      <p>Действует ранее проверенный план: ${pct(S.plan_check.coverage)} площади со склада, ошибок ${S.plan_check.errors}. Резерв — только по нему.</p>
+      ${cmp.retry ? '<button class="btn-2" id="retryCmp">Повторить сравнение</button>' : ''}</div>`;
     if (b) scaleOne(b);
     plan.innerHTML = `${b ? `<p class="plan-title">Остаток по проверенному плану</p><div class="schemes">${scheme(b, { focus: f.part, id: 'base', place: false })}</div>` : ''}
       ${lifeBlock()}
@@ -180,6 +234,8 @@ export function renderChoice() {
         <div class="compare-head">${controls()}</div><p class="cap" id="cmpMsg" role="status"></p></details>`;
     bindControls();
     bindLife();
+    const rb = $('#retryCmp');
+    if (rb) rb.onclick = () => { const x = cmp.retry; ui.refreshOrder().then(() => ui.runCompare(x.part, x.A, x.B, x.seed)); };
     return;
   }
 
@@ -199,8 +255,8 @@ export function renderChoice() {
   const sign = !rec || !amount ? '' : isRec ? '+' : '−';
   const vs = cmp[other(sel)];
   const note = !rec ? `разница с ${esc(vs)}`
-    : isRec ? `больше замещённого материала, чем при выборе ${esc(vs)}`
-      : `меньше замещённого материала, чем при выборе ${esc(vs)}`;
+    : isRec ? `нового стекла замещается больше, чем при выборе ${esc(vs)} (не прибыль)`
+      : `нового стекла замещается меньше, чем при выборе ${esc(vs)}`;
   const sw = `<div class="switch" role="group" aria-label="План раскроя">${variants.map(v =>
     `<button type="button" data-v="${v}" aria-pressed="${v === sel}"><span class="sw-id">${esc(cmp[v])}</span>${v === rec ? '<span class="rec">рекомендуем</span>' : ''}</button>`).join('')}</div>`;
 
@@ -208,7 +264,7 @@ export function renderChoice() {
     <h2 id="choiceTitle">${title}</h2>
     ${sw}
     <p class="why">${reason(cmp, sel)}</p>
-    <div class="delta${!isRec ? ' neutral' : ''}"><span class="delta-label">Разница по материалу для KSM</span><span class="money">${sign}${fmt(amount)}${NBSP}₸</span><span class="money-note">${note}</span></div>
+    <div class="delta${!isRec ? ' neutral' : ''}"><span class="delta-label">Разница в стоимости замещённого стекла</span><span class="money">${sign}${fmt(amount)}${NBSP}₸</span><span class="money-note">${note}</span></div>
     <section class="impact" aria-labelledby="impactTitle"><h3 id="impactTitle">Что будет с другими заказами</h3>${effects(cmp, sel)}</section>`;
 
   const proof = variants.map(v => {
