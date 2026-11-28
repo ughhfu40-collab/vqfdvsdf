@@ -163,7 +163,13 @@ $('#skipLink').onclick = ev => {
 async function loadManagers() {
   const [m, d] = [await api.managers(), await api.data()], p = x => pct(x, 1);
   const apps = d.kinds.find(k => k.kind === 'applications');
-  $('#mgrSub').textContent = `Показатели M1–M5 по файлу заявок: ${apps.source} (${apps.rows} заявок).`;
+  $('#mgrSub').textContent = `Показатели M1–M5 по файлу заявок: ${apps.source}, ${apps.rows} заявок, загружен ${apps.at}.`;
+  const noLabel = m.some(r => r.доля_вернувшихся_60д == null);
+  $('#mgrNote').hidden = !noLabel;
+  $('#mgrNote').textContent = noLabel
+    ? '«—» в колонке «Вернувшиеся за 60 дней»: в загруженном файле заявок нет колонки «вернулся_за_60_дней» (или она заполнена не во всех строках). '
+      + 'Так устроен рабочий файл без метки: долю вернувшихся по нему посчитать нельзя. Остальные показатели посчитаны по этому файлу; уточняем у организаторов, как оценивать эту колонку.'
+    : '';
   $('#mgr').innerHTML = `<table><thead><tr><th scope="col">Менеджер</th><th scope="col">Заявок</th><th scope="col">Время ответа, мин</th><th scope="col">Конверсия</th><th scope="col">Вернувшиеся за 60 дней</th><th scope="col">Повторные</th><th scope="col">Средний чек (продажи)</th><th scope="col">Средняя сумма заявки</th><th scope="col">Жалобы</th><th scope="col">Скидки</th></tr></thead><tbody>${m.map(r =>
     `<tr><th scope="row">${r.manager}</th><td>${r.заявок}</td><td>${fm2(r.среднее_время_ответа_мин, 1)}</td><td>${p(r.конверсия)}</td><td>${r.доля_вернувшихся_60д != null ? p(r.доля_вернувшихся_60д) : '—'}</td><td>${p(r.доля_повторных)}</td><td>${fmt(r.средний_чек_продажи)}${NBSP}₸</td><td>${fmt(r.средняя_сумма_заявки)}${NBSP}₸</td><td>${p(r.доля_жалоб)}</td><td>${p(r.доля_со_скидкой)}</td></tr>`).join('')}</tbody></table>`;
 }

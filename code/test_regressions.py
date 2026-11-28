@@ -153,5 +153,16 @@ after = {f: hashlib.sha1(open(os.path.join(eo, f), 'rb').read()).hexdigest() for
 check('6b. кандидат, не прошедший check_submission, не заменяет прежний комплект',
       not ok_bad and before == after and not any(x.startswith('.stage') for x in os.listdir(eo)))
 
+# ---- 7. независимый пересчёт M1–M5 (code/check_managers.py) = расчёт экрана; файл без метки — прочерк, а не ошибка
+import check_managers as cm, crm as _crm
+for label, path in (('с меткой', os.path.join(ROOT, 'data/open/applications_open.csv')),
+                    ('без метки', os.path.join(ROOT, 'rehearsal_open/applications_260_nolabel.csv'))):
+    rows_, has_, ind = cm.recompute(path)
+    scr = {r_['manager']: r_ for r_ in _crm.manager_stats(_crm.rd(path))}
+    diff = [f'{m} {k}' for m in ind for k, _, tol in cm.FIELDS
+            if (ind[m][k] is None) != (scr[m].get(k) is None) or (ind[m][k] is not None and abs(ind[m][k] - scr[m][k]) > tol)]
+    check(f'7. независимый пересчёт M1–M5 совпадает с экраном ({label})', not diff and has_ == (label == 'с меткой'),
+          '; '.join(diff) or f'{len(rows_)} заявок, доля вернувшихся: ' + ('есть' if has_ else '«—»'))
+
 print(f'ИТОГ: {n} проверок, ' + ('все пройдены' if ok_all else 'есть ошибки'))
 sys.exit(0 if ok_all else 1)

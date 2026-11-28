@@ -137,6 +137,8 @@ git clone -b feature/ksm-cena-vybora https://github.com/ughhfu40-collab/vqfdvsdf
 
 Пошаговый регламент с временем, командами и проверками — [`closed_run/README.md`](closed_run/README.md).
 
+Сдача: папка проекта на Google Диске с доступом **«все, у кого есть ссылка»** (в ней `README.md`, `code/`, `economics.pdf`, `examples.pdf`, `buyers_top50.csv`, `closed_run/` с пятью CSV), ссылка — в личном кабинете, раздел «Сдача», до 12:00. Показатели M1–M5 на экране сверяются с независимым пересчётом: `python3 code/check_managers.py <файл заявок>`.
+
 Файлы организаторов положить в `data/closed/`, затем:
 
 ```bash

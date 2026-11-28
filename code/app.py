@@ -635,7 +635,8 @@ class Store:
             for kind in new:
                 self._source(kind, names[kind])
             self.reload()  # подпись источника базы знаний в «Как посчитано»
-            result['plan_check'] = dict(coverage=self.check['coverage'], errors=self.check['errors'], missing=self.check['missing'])
+            if new.keys() & {'stock', 'orders', 'materials'}:  # раскрой зависит только от этих файлов
+                result['plan_check'] = dict(coverage=self.check['coverage'], errors=self.check['errors'], missing=self.check['missing'])
         for kind, content in batch.items():
             try:
                 rows_b = parse_csv(kind, content)
