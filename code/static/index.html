@@ -15,34 +15,53 @@
     <button data-t="managers">Менеджеры M1–M5</button>
     <button data-t="stock">Склад</button>
   </nav>
-  <span class="pick"><label class="cap" for="orderSel">Заказ</label> <select id="orderSel"></select></span>
-  <span class="plan-state cap" id="planState" role="status"></span>
+  <button class="order-search btn-2" id="orderSearch" type="button" aria-haspopup="dialog">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
+    Найти заказ
+  </button>
 </div></header>
+
+<dialog id="orderPicker" aria-labelledby="orderPickerTitle">
+  <div class="picker-top">
+    <h2 id="orderPickerTitle">Найти заказ</h2>
+    <button class="btn-2" id="orderSearchClose" type="button">Закрыть</button>
+  </div>
+  <label for="orderQuery">Номер заказа или материал</label>
+  <input type="search" id="orderQuery" placeholder="Например, 20 или серое стекло" autocomplete="off" autofocus>
+  <p class="cap" id="orderResultCount" role="status"></p>
+  <ul id="orderResults"></ul>
+  <div id="orderPages" class="picker-pages" hidden>
+    <button type="button" class="btn-2" id="orderPrev">Назад</button>
+    <button type="button" class="btn-2" id="orderNext">Дальше</button>
+  </div>
+</dialog>
 
 <main id="main" tabindex="-1">
 <section id="t-order" class="stack" aria-labelledby="orderTitle">
   <!-- 1. Заказ -->
-  <div class="panel order">
+  <div class="order">
     <div class="order-id">
       <h1 id="orderTitle">Заказ</h1>
       <p class="order-meta" id="orderMeta"></p>
     </div>
-    <div class="parts" id="parts" role="group" aria-label="Детали заказа"></div>
+    <details id="partPicker" class="part-picker" hidden>
+      <summary id="partPickerTitle">Детали заказа</summary>
+      <div class="parts" id="parts" role="group" aria-label="Детали заказа"></div>
+    </details>
   </div>
 
-  <!-- 2. Цена выбора -->
-  <section class="panel" id="choice" aria-labelledby="choiceTitle" aria-busy="false"></section>
-
-  <!-- 3. Действие и цена -->
-  <section class="panel act" id="action" aria-label="Выбор остатка и цена"></section>
+  <div class="panel workspace-sheet">
+    <section id="choice" aria-labelledby="choiceTitle" aria-busy="false"></section>
+    <section class="act" id="action" aria-label="Выбор остатка и цена"></section>
+  </div>
 
   <!-- 4. После выбора -->
   <section class="panel after" id="after" aria-label="Ответ клиенту и напоминание" hidden></section>
 
   <!-- Сценарий ТЗ: новая деталь и вопрос клиента -->
-  <section class="panel tools" aria-label="Новая деталь и вопрос клиента">
-    <div>
-      <h2 id="qpTitle">Новая деталь</h2>
+  <section class="tools" aria-label="Новая деталь и вопрос клиента">
+    <details class="panel">
+      <summary>Новая деталь</summary>
       <form class="form-row" id="qpForm" style="margin-block-start:var(--s2)">
         <label>Материал<select id="qpMat" name="material_id"></select></label>
         <label>Длина, мм<input id="qpL" name="L" type="number" inputmode="numeric" min="1" required placeholder="900" style="inline-size:6.5rem"></label>
@@ -51,15 +70,15 @@
         <button class="btn-2" type="submit">Подобрать остаток</button>
       </form>
       <div id="qpOut" role="status" aria-live="polite"></div>
-    </div>
-    <div>
-      <h2 id="askTitle">Вопрос клиента</h2>
+    </details>
+    <details class="panel">
+      <summary>Вопрос клиента</summary>
       <form class="form-row" id="askForm" style="margin-block-start:var(--s2)">
         <label class="grow">Вопрос<input id="askQ" type="text" required placeholder="Сколько стоит стекло 6 мм 1200×800 мм?"></label>
         <button class="btn-2" type="submit">Ответить по каталогу</button>
       </form>
       <div id="askOut" role="status" aria-live="polite"></div>
-    </div>
+    </details>
   </section>
 </section>
 
@@ -88,7 +107,8 @@
       <button class="linkbtn" id="resetBtn">Вернуть открытый набор</button>
     </div>
     <p id="upMsg" class="cap" role="status" style="margin-block-start:var(--s2)"></p>
-    <p class="note">Пересчёт раскроя занимает около 20 секунд. Текущий проверенный план: <a href="/api/solution.csv">скачать solution.csv</a>.</p></div>
+    <p class="note">Пересчёт раскроя занимает около 20 секунд. Текущий проверенный план: <a href="/api/solution.csv">скачать solution.csv</a>.</p>
+    <p class="note" id="planState"></p></div>
   <div class="panel"><h2>Остатки на продажу</h2><p class="cap" style="margin-block:var(--s1) var(--s3)">Не вошли в раскрой и не зарезервированы.</p><div id="cards"></div></div>
 </section>
 </main>

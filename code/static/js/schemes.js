@@ -3,6 +3,7 @@ import { $, NBSP, fmt, fm2, pct, sz, esc, focusOn } from './format.js';
 import * as api from './api.js';
 import { st, ui, cur } from './state.js';
 
+let compareRequest = 0;
 let SCALE = 0.2; // px на мм — одна шкала для всех схем на экране
 
 // Высота схем подбирается под окно, чтобы схемы, разница и кнопка помещались без прокрутки.
@@ -17,8 +18,9 @@ export function hatch(k = 1, id = 'h') {
 // Схема одного остатка: контур, обрезь 5 мм пунктиром, детали по координатам из движка.
 export function scheme(r, o = {}) {
   const [W, H] = r.size, w = Math.round(W * SCALE), h = Math.round(H * SCALE), k = 1 / SCALE;
-  const pid = `h-${o.id}-${r.id}`;
-  let s = `<svg width="${w}" height="${h}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="cap-${o.id}-${r.id}">${hatch(k, pid)}`;
+  const suffix = `${o.id}-${encodeURIComponent(r.id)}`;
+  const pid = `h-${suffix}`;
+  let s = `<svg width="${w}" height="${h}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="cap-${suffix}">${hatch(k, pid)}`;
   s += `<rect x="0" y="0" width="${W}" height="${H}" fill="var(--glass)" stroke="var(--ink-2)" stroke-width="${1.5 * k}"/>`;
   s += `<rect x="5" y="5" width="${W - 10}" height="${H - 10}" fill="none" stroke="var(--ink-2)" stroke-dasharray="${4 * k} ${3 * k}" stroke-width="${k}"/>`;
   for (const p of r.parts) {
@@ -30,40 +32,42 @@ export function scheme(r, o = {}) {
     if (!fits1) continue;
     const col = isFocus ? '#fff' : 'var(--ink)', cx = p.x + pw2 / 2, cy = p.y + ph2 / 2;
     if (isMoved) s += `<rect x="${cx - fs * 3.3}" y="${cy - (fits2 ? fs * 1.35 : fs * 0.75)}" width="${fs * 6.6}" height="${fits2 ? fs * 2.7 : fs * 1.5}" fill="var(--surface)" opacity=".92"/>`;
-    s += `<text x="${cx}" y="${fits2 ? cy - fs * 0.25 : cy + fs * 0.35}" text-anchor="middle" fill="${col}" style="font-size:${fs}px"><tspan font-weight="600">${p.part}</tspan></text>`;
+    s += `<text x="${cx}" y="${fits2 ? cy - fs * 0.25 : cy + fs * 0.35}" text-anchor="middle" fill="${col}" style="font-size:${fs}px"><tspan font-weight="600">${esc(p.part)}</tspan></text>`;
     if (fits2) s += `<text x="${cx}" y="${cy + fs * 1.05}" text-anchor="middle" fill="${col}" style="font-size:${fs}px">${pw}×${ph}</text>`;
   }
   s += '</svg>';
   const contents = r.parts.map(p => `${p.part} (${p.order}) ${p.size[0]}×${p.size[1]}`).join(', ') || 'пусто';
   const res = (r.reserved || []).map(x => ` · ${x.status === 'used' ? 'списан' : 'резерв'} под ${x.order}`).join('');
-  return `<figure class="scheme" style="inline-size:${Math.max(w, 140)}px">${s}<figcaption id="cap-${o.id}-${r.id}">` +
-    `<b>${r.id}</b> · ${sz(r.size)}<br><span class="muted">${esc(r.place)}${r.defect ? ' · с дефектом' : ''}${res}</span>` +
+  return `<figure class="scheme" style="inline-size:${Math.max(w, 140)}px">${s}<figcaption id="cap-${suffix}">` +
+    `<b>${esc(r.id)}</b> · ${sz(r.size)}<br><span class="muted">${esc(r.place)}${r.defect ? ' · с дефектом' : ''}${res}</span>` +
     `<span class="sr">. На остатке: ${esc(contents)}</span></figcaption></figure>`;
 }
 
-// Одна шкала на оба плана: остатки плана в ряд, ширина колонки — общий предел.
+// Одна шкала сохраняется при переключении плана.
 function setScale(groups) {
-  const plan = document.querySelector('.plan');
-  const avail = (plan ? plan.clientWidth : 520) - 34;
-  let s = 1;
-  for (const g of groups) {
-    const sumW = g.reduce((a, r) => a + r.size[0], 0), gaps = 16 * (g.length - 1);
-    const row = (avail - gaps) / sumW;
-    s = Math.min(s, row >= 0.16 ? row : avail / Math.max(...g.map(r => r.size[0])));
-  }
-  const maxH = Math.max(...groups.flat().map(r => r.size[1]));
-  SCALE = Math.min(s, schemeH() / maxH, 0.32);
+  const width = $('#choice').clientWidth;
+  const available = (width > 790 ? width * .66 : width) * .95;
+  const sizes = groups.filter(group => group.length);
+  const longest = Math.max(...sizes.map(group => group.reduce((sum, remnant) => sum + remnant.size[0], 0)));
+  const highest = Math.max(...sizes.flat().map(remnant => remnant.size[1]));
+  SCALE = Math.min(Math.max(available - 16, 110) / longest, schemeH() / highest, 0.32);
 }
+
 const scaleOne = r => (SCALE = Math.min(0.32, schemeH() / r.size[1], 500 / r.size[0]));
 
 export async function runCompare(part, A, B, seed, timeLimit) {
   const el = $('#choice');
+  const request = ++compareRequest, card = st.card;
+  $('#action').hidden = true;
   el.setAttribute('aria-busy', 'true');
   el.innerHTML = `<h2 id="choiceTitle">Цена выбора</h2><p class="muted" style="margin-block-start:var(--s2)">Строю два плана раскроя и проверяю их validate.py…</p>`;
+  let result;
+  try { result = await api.compare(part, A, B, seed, timeLimit); }
+  catch (e) { result = { status: 'unavailable', reason: e.message, part, A, B }; }
+  if (request !== compareRequest || st.card !== card) return;
   st.sel = null;
-  try { st.cmp = await api.compare(part, A, B, seed, timeLimit); }
-  catch (e) { st.cmp = { status: 'unavailable', reason: e.message, part, A, B }; }
-  st.cmp.seed = seed; st.view = 'compare';
+  st.cmp = { ...result, seed };
+  st.view = 'compare';
   el.setAttribute('aria-busy', 'false');
   renderChoice(); ui.renderAction();
 }
@@ -86,7 +90,8 @@ function bindControls() {
 
 export function renderChoice() {
   const el = $('#choice'), f = cur(), { cmp, S } = st;
-  st.reco = '';
+  const detailsOpen = $('#comparisonDetails')?.open;
+  el.setAttribute('aria-busy', 'false');
   if (st.view === 'none') {
     el.innerHTML = `<h2 id="choiceTitle">Цена выбора</h2><p style="margin-block-start:var(--s2)">Подходящих остатков на складе нет: деталь ${f.part} режем из нового листа 3210${NBSP}×${NBSP}2250${NBSP}мм. Сравнивать нечего.</p>`;
     return;
@@ -111,68 +116,63 @@ export function renderChoice() {
     return;
   }
 
-  const changed = new Set(cmp.affected.map(x => x.part));
-  const lab = t => (t === 'A' ? cmp.A : cmp.B);
-  const other = t => (t === 'A' ? 'B' : 'A');
-  if (!st.sel || !cmp[st.sel]) st.sel = cmp.better || (f.baseline && f.baseline.id === cmp.B ? 'B' : 'A');
-  const sel = st.sel, order = cmp.better === 'A' ? ['A', 'B'] : cmp.better === 'B' ? ['B', 'A'] : ['A', 'B'];
-  const show = t => Object.keys(cmp.remnants).filter(r => r === lab(t) || cmp.views[t][r].parts.some(p => changed.has(p.part)));
-  setScale([show('A').map(r => cmp.views.A[r]), show('B').map(r => cmp.views.B[r])]);
-  const others = cmp.affected.filter(x => x.part !== cmp.part);
-  const where = (x, t) => (x['in_' + t] === 'NEW' ? 'новый лист' : x['in_' + t]);
-  const dA = Math.abs(cmp.area_B_m2 - cmp.area_A_m2);
+  const changed = new Set(cmp.affected.map(row => row.part));
+  const other = variant => variant === 'A' ? 'B' : 'A';
+  if (!st.sel) st.sel = cmp.better || (f.baseline?.id === cmp.B ? 'B' : 'A');
+  const selected = st.sel;
+  const variants = cmp.better === 'B' ? ['B', 'A'] : ['A', 'B'];
+  const remnants = variant => Object.values(cmp.views[variant])
+    .filter(remnant => remnant.id === cmp[variant] || remnant.parts.some(part => changed.has(part.part)));
+  setScale(variants.map(remnants));
 
-  // 1. Рекомендация и сумма
-  let hero;
-  if (cmp.status === 'same') {
-    hero = `<div class="hero neutral"><div><span class="eyebrow">Цена выбора · ${cmp.part} из заказа ${cmp.order} помещается в ${cmp.A} и ${cmp.B}</span>
-      <h2 id="choiceTitle">Разницы нет — берите любой остаток</h2></div>
-      <div class="sum"><span class="money">0${NBSP}₸</span><span class="money-note">оба варианта закрывают со склада<br>${fm2(cmp.area_A_m2, 3)}${NBSP}м² этого стекла</span></div></div>`;
-  } else {
-    const b = cmp.better, tariff = Math.abs(cmp.delta_tg) / dA;
-    hero = `<div class="hero"><div><span class="eyebrow">Цена выбора · ${cmp.part} из заказа ${cmp.order} помещается в ${cmp.A} и ${cmp.B}</span>
-      <h2 id="choiceTitle">Рекомендуем взять ${lab(b)}</h2></div>
-      <div class="sum"><span class="money">+${fmt(Math.abs(cmp.delta_tg))}${NBSP}₸</span>
-      <span class="money-note">замещённого материала против ${lab(other(b))}<br>${fm2(dA, 3)}${NBSP}м² × ${fmt(tariff)}${NBSP}₸/м², materials.csv</span></div></div>`;
-  }
-  // 2. Переключатель и что меняется при выбранном варианте
-  const sw = `<div class="switch" role="group" aria-label="Вариант для ${cmp.part}">${order.map(t =>
-    `<button type="button" data-v="${t}" aria-pressed="${t === sel}">${lab(t)}${cmp.better === t ? ' · рекомендуем' : ''}</button>`).join('')}</div>`;
-  const rows = others.map(x => {
-    const to = where(x, sel), from = where(x, other(sel));
-    return `<span class="chg"><b>${x.order}</b> · ${x.part} ${x.size[0]}×${x.size[1]}: ${from} → <span class="${to === 'новый лист' ? 'to-new' : ''}">${to}</span></span>`;
-  }).join('');
-  const changes = `<div class="changes">${sw}<span class="lab">Если взять ${lab(sel)} вместо ${lab(other(sel))}:</span>${rows || '<span>другие заказы не меняются</span>'}</div>`;
-  // 3. Две схемы рядом в одном масштабе
-  const card = t => {
-    const lost = others.filter(x => x['in_' + t] === 'NEW');
-    return `<article class="plan ${t === sel ? 'sel' : ''}" aria-labelledby="pt-${t}">
-      <div class="plan-title"><h3 id="pt-${t}">Если взять ${lab(t)}</h3><span class="cap">${esc(cmp.remnants[lab(t)].place)}</span>${t === sel ? '<span class="rec-label">выбран</span>' : ''}</div>
-      <div class="schemes">${show(t).map(r => scheme(cmp.views[t][r], { focus: cmp.part, changed, id: t })).join('')}</div>
-      <p class="plan-state-line">${lost.length ? `На новый лист: <b>${lost.map(x => `${x.part} (${x.order})`).join(', ')}</b>` : 'Все показанные детали — со склада'} · со склада ${fm2(cmp['area_' + t + '_m2'], 3)}${NBSP}м²</p>
-    </article>`;
-  };
-  // 4. Технические детали — в раскрытии
-  const proofs = (cmp.proofs || []).map(p => `<li>Доказано: ${esc(p)}</li>`).join('');
-  const vline = t => { const v = cmp.validation[t];
-    return `<li>План «${lab(t)}»: validate.py — ошибок ${v.errors}, пропусков ${v.missing}, деталь ${cmp.part} стоит в ${lab(t)}: ${v.forced_ok ? 'да' : 'НЕТ'}; весь набор ${pct(v.coverage)} площади со склада; <code>${esc(v.csv)}</code></li>`; };
-  el.innerHTML = `${hero}${changes}
-  <div class="plans">${order.map(card).join('')}</div>
-  <div class="below"><div class="legend" aria-hidden="true">
-    <span><svg width="16" height="12"><rect width="16" height="12" fill="var(--accent)" stroke="var(--ink)"/></svg>деталь ${cmp.part}</span>
-    <span><svg width="16" height="12">${hatch(1, 'h-leg')}<rect width="16" height="12" fill="url(#h-leg)" stroke="var(--ink)" stroke-width="2"/></svg>деталь, которая меняет место</span>
-    <span><svg width="16" height="12"><rect width="16" height="12" fill="var(--part)" stroke="var(--ink)"/></svg>не меняется</span>
-    <span>пунктир — обрезь 5${NBSP}мм · один масштаб</span></div>
-  <details class="more"><summary>Проверка и формулы</summary>
-    <ul class="note">${order.map(vline).join('')}${proofs}
-    ${cmp.status === 'ok' ? `<li>Разница посчитана между двумя найденными планами: одинаковые заказы, склад и правила, ${fmt(cmp.iters)} итераций, seed ${cmp.seed}. Лучший возможный раскрой не доказан. Это стоимость нового стекла, которое не придётся резать, а не прибыль.</li>` : ''}
-    <li>Переключение вариантов не меняет склад: резерв появляется только после кнопки «Выбрать».</li></ul>
+  const amount = Math.abs(cmp.delta_tg);
+  const delta = selected === cmp.better ? '+' : '−';
+  const title = cmp.status === 'same' ? 'Оба варианта равноценны'
+    : selected === cmp.better ? `Рекомендуем ${esc(cmp[selected])}` : `Вариант ${esc(cmp[selected])}`;
+  const compareTo = cmp.status === 'same' ? 'Разница между планами'
+    : `стоимости замещённого стекла к плану ${esc(cmp[other(selected)])}`;
+  const consequences = cmp.affected.filter(row => row.part !== cmp.part);
+  const location = row => row['in_' + selected] === 'NEW'
+    ? '<span class="to-new">На новый лист</span>'
+    : `<span>Со склада · ${esc(row['in_' + selected])}</span>`;
+  const effects = consequences.length
+    ? `<ul class="plan-effects">${consequences.map(row =>
+      `<li><div><b>${esc(row.order)}</b><span class="cap">${esc(row.part)}</span></div>${location(row)}</li>`).join('')}</ul>`
+    : '<p class="muted">Другие детали остаются на своих местах.</p>';
+  const picker = `<div class="switch" role="group" aria-label="План раскроя">${variants.map(variant =>
+    `<button type="button" data-v="${variant}" aria-pressed="${variant === selected}">${esc(cmp[variant])}</button>`).join('')}</div>`;
+  const proof = variants.map(variant => {
+    const v = cmp.validation[variant];
+    return `<li>${esc(cmp[variant])}: проверка validate.py, ошибок ${v.errors}, пропусков ${v.missing}, покрытие всего набора ${pct(v.coverage)}.</li>`;
+  });
+  const area = Math.abs(cmp.area_B_m2 - cmp.area_A_m2);
+  if (area) proof.push(`<li>Разница: ${fm2(area, 4)} м² × ${fmt(amount / area)} ₸/м² по materials.csv = ${fmt(amount)} ₸ стоимости материала.</li>`);
+  el.innerHTML = `<div class="hero${amount ? '' : ' neutral'}">
+    <div><p class="eyebrow">Цена выбора</p><h2 id="choiceTitle">${title}</h2></div>
+    <div class="sum"><span class="money">${amount ? delta : ''}${fmt(amount)}${NBSP}₸</span>
+      <span class="money-note">${compareTo}</span></div>
+  </div>
+  <div class="scenario-nav">${picker}<span class="cap">План раскроя</span></div>
+  <div class="current-plan">
+    <div class="schemes">${remnants(selected).map(remnant =>
+      scheme(remnant, { focus: cmp.part, changed, id: selected })).join('')}</div>
+    <section class="impact" aria-labelledby="impactTitle">
+      <h3 id="impactTitle">Что будет с другими заказами</h3>${effects}
+    </section>
+  </div>
+  <details class="more" id="comparisonDetails"${detailsOpen ? ' open' : ''}><summary>Расчёт и проверка</summary>
+    <ul class="note">${proof.join('')}${(cmp.proofs || []).map(p => `<li>${esc(p)}</li>`).join('')}</ul>
+    <p class="note">Сравниваются два найденных плана. Детали, которые меняют остаток, заштрихованы. Масштаб схем одинаков.</p>
     <div class="compare-head" style="margin-block:var(--s3) 0">${controls()}</div>
-  </details></div>
+  </details>
   <p class="cap" id="cmpMsg" role="status"></p>`;
-  el.querySelectorAll('.switch button').forEach(b => (b.onclick = () => {
-    st.sel = b.dataset.v; renderChoice(); ui.renderAction();
-    const nb = document.querySelector(`.switch button[data-v="${st.sel}"]`); if (nb) nb.focus();
-  }));
+  el.querySelectorAll('.switch button').forEach(button => {
+    button.onclick = () => {
+      st.sel = button.dataset.v;
+      renderChoice();
+      ui.renderAction();
+      focusOn(`.switch button[data-v="${st.sel}"]`);
+    };
+  });
   bindControls();
 }

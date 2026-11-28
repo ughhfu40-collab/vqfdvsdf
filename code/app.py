@@ -487,6 +487,7 @@ class H(BaseHTTPRequestHandler):
                         orders.setdefault(o['order_id'], []).append(o['part_id'])
                     return self.send(200, dict(demo=s.demo, first_order=s.first_order(), plan_check=s.check, iters=s.iters,
                                                orders=[dict(id=k, parts=len(v), material=d.P[v[0]]['material_id'],
+                                                            material_names=list(dict.fromkeys(d.mats[d.P[p]['material_id']]['название'] for p in v)),
                                                             covered=sum(1 for p in v if p in s.plan.place)) for k, v in orders.items()],
                                                materials=list(d.mats), reservations=s.reservations))
                 if u.path == '/api/order':

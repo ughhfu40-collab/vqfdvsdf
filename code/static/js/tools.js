@@ -2,7 +2,7 @@
 // вопрос клиента → ответ по базе знаний. Все расчёты — на сервере.
 import { $, NBSP, fmt, sz, esc } from './format.js';
 import * as api from './api.js';
-import { st } from './state.js';
+import { st, ui } from './state.js';
 import { scheme } from './schemes.js';
 
 let last = null; // последний результат подбора
@@ -47,10 +47,8 @@ async function confirm1(extra, btn) {
     $('#qpOut').innerHTML = `<p class="ok-line" style="margin-block-start:var(--s3)">Создан заказ ${r.order}, деталь ${r.part}: ${r.remnant ? `остаток ${r.remnant} зарезервирован` : 'режем из нового листа'}. План проверен validate.py: ошибок ${r.plan_check.errors}, пропусков ${r.plan_check.missing}.</p>
       <button class="linkbtn" id="qpOpen">Открыть заказ ${r.order}</button>`;
     st.S = await api.getState();
-    const sel = $('#orderSel');
-    sel.innerHTML = st.S.orders.map(o => `<option value="${o.id}">${o.id}</option>`).join('');
-    sel.value = st.card ? st.card.order : r.order;
-    $('#qpOpen').onclick = () => { sel.value = r.order; sel.dispatchEvent(new Event('change')); };
+    ui.refreshPlanState();
+    $('#qpOpen').onclick = () => ui.openOrder(r.order);
     $('#qpOpen').focus();
   } catch (e) {
     btn.disabled = false;

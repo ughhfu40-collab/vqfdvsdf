@@ -5,12 +5,14 @@ import { st, ui, cur } from './state.js';
 import { renderChoice, runCompare } from './schemes.js';
 import { renderAction, renderAfter } from './actions.js';
 import { initTools } from './tools.js';
+import { initOrderPicker } from './order-picker.js';
 
 const qs = new URLSearchParams(location.search);
+let orderRequest = 0;
 const LIMIT = qs.get('limit'); // проверка состояния «сравнить не удалось»: ?limit=0.0001 (секунды на план)
 
 Object.assign(ui, {
-  renderOrder, renderChoice, renderAction, renderAfter,
+  openOrder, renderOrder, renderChoice, renderAction, renderAfter,
   runCompare: (part, A, B, seed) => runCompare(part, A, B, seed, LIMIT),
   refreshPlanState() {
     const c = st.S.plan_check;
@@ -21,8 +23,6 @@ Object.assign(ui, {
 async function init() {
   st.S = await api.getState();
   ui.refreshPlanState();
-  $('#orderSel').innerHTML = st.S.orders.map(o => `<option value="${o.id}">${o.id}</option>`).join('');
-  $('#orderSel').onchange = () => openOrder($('#orderSel').value);
   $('#nmat').innerHTML = st.S.materials.map(m => `<option>${m}</option>`).join('');
   initTools();
   const ids = new Set(st.S.orders.map(x => x.id)), demo = st.S.demo;
@@ -37,16 +37,38 @@ async function init() {
 function renderEmpty() {
   $('#orderTitle').textContent = 'Заказов нет';
   $('#orderMeta').textContent = 'Загрузите файл заказов, чтобы подобрать остатки.';
+  st.card = null;
+  $('#partPicker').hidden = true;
   $('#parts').innerHTML = '';
   $('#choice').innerHTML = `<h2 id="choiceTitle">Цена выбора</h2><p style="margin-block-start:var(--s2)">Список заказов пуст. Откройте раздел «Склад» и загрузите orders.csv — или добавьте деталь вручную ниже.</p>`;
   $('#action').innerHTML = '';
+  $('#action').hidden = true;
   $('#after').hidden = true;
 }
 
 async function openOrder(id, part) {
-  $('#orderSel').value = id;
+  const request = ++orderRequest;
+  st.card = null;
+  $('#partPicker').open = false;
+  $('#partPicker').hidden = true;
+  $('#after').hidden = true;
+  $('#action').hidden = true;
+  $('#orderTitle').textContent = 'Заказ ' + id;
+  $('#orderMeta').textContent = '';
+  $('#choice').setAttribute('aria-busy', 'true');
+  $('#choice').innerHTML = '<h2 id="choiceTitle">Загружаю заказ…</h2>';
+  let card;
+  try { card = await api.getOrder(id, part); }
+  catch (error) {
+    if (request === orderRequest) {
+      $('#choice').setAttribute('aria-busy', 'false');
+      $('#choice').innerHTML = '<h2 id="choiceTitle">Не удалось открыть заказ</h2><p role="alert">' + esc(error.message) + '</p>';
+    }
+    return;
+  }
+  if (request !== orderRequest) return;
+  st.card = card;
   try { localStorage.setItem('ksm.order', id); } catch {}
-  st.card = await api.getOrder(id, part);
   st.focus = st.card.focus;
   st.cmp = null;
   renderOrder();
@@ -54,14 +76,14 @@ async function openOrder(id, part) {
   if (c.length >= 2) {
     const isDemo = !!demo && f.part === demo.part;
     const qa = qs.get('A'), qb = qs.get('B'), fromUrl = qa && qb && qa !== qb && c.includes(qa) && c.includes(qb) && qs.get('part') === f.part;
-    const A = fromUrl ? qa : isDemo ? demo.A : f.baseline ? f.baseline.id : c[0];
-    const B = fromUrl ? qb : isDemo ? demo.B : c.find(x => x !== A);
+    const A = fromUrl ? qa : isDemo && c.includes(demo.A) ? demo.A : c.includes(f.baseline?.id) ? f.baseline.id : c[0];
+    const B = fromUrl ? qb : isDemo && c.includes(demo.B) && demo.B !== A ? demo.B : c.find(x => x !== A);
     await ui.runCompare(f.part, A, B, isDemo ? demo.seed : 1);
   } else {
     st.view = c.length ? 'one' : 'none';
     renderChoice(); renderAction();
   }
-  renderAfter();
+  if (request === orderRequest) renderAfter();
 }
 
 function renderOrder() {
@@ -69,9 +91,11 @@ function renderOrder() {
   $('#orderTitle').textContent = `Заказ ${card.order} · деталь ${f.part}`;
   $('#orderMeta').innerHTML = `<b>${esc(f.material_name)}</b> · ${sz(f.size)} · ${esc(f.type)}${f.premium ? ' · премиум' : ''}${f.tempered ? ' · калёное, подходит только остаток того же размера ±2 мм' : ''}`;
   document.title = `Заказ ${card.order} — KSM`;
+  $('#partPicker').hidden = card.parts.length < 2;
+  $('#partPickerTitle').textContent = `Детали заказа · ${card.parts.length}`;
   $('#parts').innerHTML = card.parts.map(p =>
-    `<button aria-pressed="${p.part === st.focus}" data-p="${p.part}">${p.part} · ${p.size[0]}×${p.size[1]}` +
-    `<span>${p.baseline ? 'со склада, ' + p.baseline.id : 'новый лист'}</span><span class="sr">${esc(p.material_name)}</span></button>`).join('');
+    `<button aria-pressed="${p.part === st.focus}" data-p="${esc(p.part)}">${esc(p.part)} · ${p.size[0]}×${p.size[1]}` +
+    `<span>${p.baseline ? 'со склада, ' + esc(p.baseline.id) : 'новый лист'}</span><span class="sr">${esc(p.material_name)}</span></button>`).join('');
   $('#parts').querySelectorAll('button').forEach(b => (b.onclick = () => openOrder(card.order, b.dataset.p)));
 }
 
@@ -122,7 +146,13 @@ $('#resetBtn').onclick = async () => {
 let rt;
 addEventListener('resize', () => {
   clearTimeout(rt);
-  rt = setTimeout(() => { if (st.card && !$('#t-order').hidden) renderChoice(); }, 150);
+  rt = setTimeout(() => { if (st.card && $('#choice').getAttribute('aria-busy') === 'false' && !$('#t-order').hidden) renderChoice(); }, 150);
+});
+
+initOrderPicker(order => {
+  if ($('#t-order').hidden) document.querySelector('nav button[data-t="order"]').click();
+  const demo = st.S.demo;
+  openOrder(order, demo?.order === order ? demo.part : null);
 });
 
 init().catch(e => {

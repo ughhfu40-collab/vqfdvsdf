@@ -34,7 +34,7 @@ function priceBlock(f) {
       <dt>Формула</dt><dd>${f.size[0]}${NBSP}×${NBSP}${f.size[1]}${NBSP}мм ÷ 1${NBSP}000${NBSP}000 = ${fm2(q.area_m2)}${NBSP}м² × ${fmt(q.tariff)}${NBSP}₸ = <b>${fmt(q.price)}${NBSP}₸</b></dd>
       <dt>Источник</dt><dd>ksm_knowledge_base.json, прайс KSM от 27.10.2026. Окончательную цену подтверждает менеджер.</dd></dl>`
     : `<p style="margin-block-start:var(--s2)">${esc(q.note)}</p><p class="cap" style="margin-block-start:var(--s1)">${esc(q.rule)}</p>`;
-  return `<div><div class="price"><h2>Цена ${f.part} для клиента, предварительно</h2>${price}</div>
+  return `<div><div class="price"><h2>Предварительная цена клиенту</h2>${price}</div>
   <details><summary>Откуда взялась цена?</summary><div class="calc">
     <div><h3>Цена клиенту — по каталогу KSM</h3>${client}</div>
     <div><h3>Стоимость замещённого материала — для KSM</h3><dl>
@@ -57,10 +57,11 @@ export function renderAction() {
   } else if (tgt) {
     const place = (f.candidates.find(c => c.id === tgt.rid) || {}).place || '';
     main = `<div class="btn-row"><button class="btn" id="pickBtn">Выбрать ${tgt.rid}</button><span class="cap">${esc(place)}</span></div>
-      <p class="cap">Резерв под заказ ${st.card.order}. До подтверждения склад не меняется, списание — отдельной кнопкой.</p>`;
+      `;
   } else {
     main = `<p>Остатка нет — режем из нового листа.</p>`;
   }
+  $('#action').hidden = false;
   $('#action').innerHTML = `<div class="act-main">${main}<p class="cap" id="actMsg" role="status"></p></div>${priceBlock(f)}`;
 
   const pick = async (rid, csv, btn) => {
