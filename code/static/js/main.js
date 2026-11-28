@@ -7,6 +7,7 @@ import { renderAction, renderAfter } from './actions.js';
 import { initTools } from './tools.js';
 import { initOrderPicker } from './order-picker.js';
 import { renderHome, resetHome } from './home.js';
+import { clearLife } from './life.js';
 
 const qs = new URLSearchParams(location.search);
 let orderRequest = 0;
@@ -31,6 +32,7 @@ async function init() {
   $('#nmat').innerHTML = st.S.materials.map(m => `<option>${m}</option>`).join('');
   initTools();
   resetHome();
+  clearLife();
   // Прямые ссылки ?order=…&part=… открывают деталь сразу; без параметров — главная.
   // После загрузки файлов или сброса остаёмся в открытом разделе.
   const open = st.inited && TABS.find(x => !$('#t-' + x).hidden);

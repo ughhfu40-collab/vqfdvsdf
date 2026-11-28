@@ -136,6 +136,8 @@ def analyze(d, plan, pid, reservations, validator=None):
         ps = []
         for (x0, y0, x1, y1) in rects:
             w, h = x1 - x0, y1 - y0
+            if min(w, h) <= 2 * TRIM:
+                continue  # уже обрезки 5 мм с двух сторон ничего не остаётся — отход, а не кусок
             ps.append(dict(rect=[x0, y0, w, h], size=[w, h], useful=[w - 2 * TRIM, h - 2 * TRIM]))
         best = None
         for i, pc in enumerate(ps):
@@ -174,7 +176,7 @@ def analyze(d, plan, pid, reservations, validator=None):
     res = dict(base, status='ok', variants=variants, better=better, trim=TRIM, kerf=KERF)
     top = next((v for v in variants if v['key'] == better), found[0] if found else None)
     if not top:
-        res['headline'] = 'Ни при одном порядке реза обрезки не подходят деталям из очереди.'
+        res['headline'] = 'Из кусков ничего не выходит: деталям из очереди того же материала без резерва они не подходят.'
     elif top['best']['kind'] == 'save':
         res['headline'] = f"Можно сохранить {top['best']['saved']} целым после обмера"
     else:

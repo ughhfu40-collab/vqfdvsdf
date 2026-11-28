@@ -2,6 +2,7 @@
 import { $, NBSP, fmt, fm2, esc, focusOn } from './format.js';
 import * as api from './api.js';
 import { st, ui, cur } from './state.js';
+import { clearLife } from './life.js';
 
 // Какой остаток предлагать основной кнопкой: рекомендованный вариант сравнения или остаток проверенного плана.
 function target() {
@@ -16,6 +17,7 @@ function target() {
 }
 
 async function reload() {
+  clearLife(); // план мог измениться после резерва
   st.S = await api.getState();
   st.card = await api.getOrder(st.card.order, st.focus);
   ui.refreshPlanState(); ui.renderOrder(); renderAction(); renderAfter();

@@ -243,3 +243,15 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
   .examples{grid-template-columns:minmax(0,1fr)}
   .examples a+a{padding-inline-start:0;border-inline-start:0;border-block-start:1px solid var(--line)}
 }
+
+/* «Вторая жизнь остатка» */
+.life>summary{font-weight:600}
+.life[open]{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:var(--s3) var(--s4)}
+.life-head{font-weight:650;font-size:var(--t-h2);margin-block:var(--s2) var(--s1)}
+.life-vars{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s4);margin-block:var(--s3)}
+.life-var{display:flex;flex-direction:column;gap:var(--s2);min-width:0}
+.life-var h4{margin:0;font-size:var(--t-cap);font-weight:600;color:var(--ink-2)}
+.life-var .better{color:var(--accent);font-weight:650}
+.life-var svg{max-width:100%;height:auto}
+.life-warn{border-inline-start:3px solid var(--ink);padding-inline-start:var(--s3);font-size:var(--t-cap)}
+@media (max-width:620px){.life-vars{grid-template-columns:minmax(0,1fr)}}

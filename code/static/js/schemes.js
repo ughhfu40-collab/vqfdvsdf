@@ -3,6 +3,7 @@
 import { $, NBSP, fmt, fm2, pct, sz, esc, focusOn } from './format.js';
 import * as api from './api.js';
 import { st, ui, cur } from './state.js';
+import { lifeBlock, bindLife } from './life.js';
 
 let compareRequest = 0;
 let SCALE = 0.2; // px на мм — одна шкала для обоих вариантов
@@ -31,7 +32,15 @@ export function scheme(r, o = {}) {
     const fill = isFocus ? 'var(--accent)' : isMoved ? `url(#${pid})` : 'var(--part)';
     s += `<rect x="${p.x}" y="${p.y}" width="${pw2}" height="${ph2}" fill="${fill}" stroke="var(--ink)" stroke-width="${(isMoved ? 2 : 1) * k}"/>`;
     const fs = 14 * k, fits1 = pw2 > fs * 4.6 && ph2 > fs * 1.6, fits2 = ph2 > fs * 3.2 && pw2 > fs * 6;
-    if (!fits1) continue;
+    if (!fits1) {
+      // узкая высокая деталь: подпись вертикально, чтобы на схеме не было безымянных деталей
+      if (ph2 > fs * 4.6 && pw2 > fs * 1.5) {
+        const col = isFocus ? '#fff' : 'var(--ink)';
+        if (isMoved) s += `<rect x="${p.x + pw2 / 2 - fs * 0.8}" y="${p.y + ph2 / 2 - fs * 2.6}" width="${fs * 1.6}" height="${fs * 5.2}" rx="${3 * k}" fill="var(--surface)"/>`;
+        s += `<text transform="translate(${p.x + pw2 / 2} ${p.y + ph2 / 2}) rotate(-90)" text-anchor="middle" dy="${fs * 0.35}" fill="${col}" style="font-size:${fs}px;font-weight:650">${esc(p.part)}</text>`;
+      }
+      continue;
+    }
     const col = isFocus ? '#fff' : 'var(--ink)', cx = p.x + pw2 / 2, cy = p.y + ph2 / 2;
     if (isMoved) s += `<rect x="${cx - fs * 3.2}" y="${cy - (fits2 ? fs * 1.4 : fs * 0.8)}" width="${fs * 6.4}" height="${fits2 ? fs * 2.8 : fs * 1.6}" rx="${3 * k}" fill="var(--surface)"/>`;
     s += `<text x="${cx}" y="${fits2 ? cy - fs * 0.2 : cy + fs * 0.35}" text-anchor="middle" fill="${col}" style="font-size:${fs}px;font-weight:650">${esc(p.part)}</text>`;
@@ -154,7 +163,8 @@ export function renderChoice() {
     el.innerHTML = `<p class="eyebrow">Цена выбора</p><h2 id="choiceTitle">Берём ${esc(r.id)}</h2>
       <p class="why">Деталь ${esc(f.part)} помещается только в остаток ${esc(r.id)} — сравнивать не с чем.</p>`;
     scaleOne(r);
-    plan.innerHTML = `<div class="schemes">${scheme(r, { focus: f.part, id: 'one', place: false })}</div>`;
+    plan.innerHTML = `<div class="schemes">${scheme(r, { focus: f.part, id: 'one', place: false })}</div>${lifeBlock()}`;
+    bindLife();
     return;
   }
   if (cmp.status === 'unavailable') {
@@ -164,10 +174,12 @@ export function renderChoice() {
       <p>Действует ранее проверенный план: ${pct(S.plan_check.coverage)} площади со склада, ошибок ${S.plan_check.errors}.</p></div>`;
     if (b) scaleOne(b);
     plan.innerHTML = `${b ? `<p class="plan-title">Остаток по проверенному плану</p><div class="schemes">${scheme(b, { focus: f.part, id: 'base', place: false })}</div>` : ''}
+      ${lifeBlock()}
       <details class="more" id="checkDetails"${checkOpen ? ' open' : ''}><summary>Проверка раскроя</summary>
         <p class="note">Выберите другую пару остатков и сравните ещё раз.</p>
         <div class="compare-head">${controls()}</div><p class="cap" id="cmpMsg" role="status"></p></details>`;
     bindControls();
+    bindLife();
     return;
   }
 
@@ -207,6 +219,7 @@ export function renderChoice() {
   if (area) proof.push(`<li>Разница: ${fm2(area, 4)}${NBSP}м² × ${fmt(amount / area)}${NBSP}₸/м² (materials.csv) = ${fmt(amount)}${NBSP}₸ стоимости замещённого материала. Это не цена клиенту и не прибыль.</li>`);
   plan.innerHTML = `<p class="plan-title">Раскрой при выборе ${esc(cmp[sel])} <span class="cap">· масштаб общий для обоих вариантов</span></p>
     <div class="schemes">${remnants(sel).map(r => scheme(r, { focus: cmp.part, changed, id: sel, place: r.id !== cmp[sel] })).join('')}</div>
+    ${lifeBlock()}
     <details class="more" id="checkDetails"${checkOpen ? ' open' : ''}><summary>Проверка раскроя</summary>
       <ul class="note">${proof.join('')}${(cmp.proofs || []).map(p => `<li>${esc(p)}</li>`).join('')}</ul>
       <p class="note">Сравниваются два найденных плана; остальные материалы — из базового плана. Заштрихованы детали, которые меняют место между вариантами.</p>
@@ -222,4 +235,5 @@ export function renderChoice() {
     };
   });
   bindControls();
+  bindLife();
 }
