@@ -24,6 +24,10 @@ async function reload() {
   st.S = await api.getState();
   st.card = await api.getOrder(st.card.order, st.focus);
   ui.refreshPlanState(); ui.renderOrder(); renderAction(); renderAfter();
+  // план сменил версию: сравнение запрашиваем заново, чтобы кнопка резерва несла свежую версию
+  // (после «снять резерв» сервер отдаёт готовый результат того же состояния сразу)
+  const x = st.cmp && st.cmp.retry;
+  if (x && x.part === st.focus && !cur().reservation) ui.runCompare(x.part, x.A, x.B, x.seed);
 }
 
 // Цена клиенту — отдельной строкой; по клику: позиция каталога, тариф, формула.

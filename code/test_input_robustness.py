@@ -93,6 +93,85 @@ except ValueError as e:
     err = str(e)
 check('5. сравнение с несуществующим остатком — понятная ошибка', bool(err) and 'R999' in err, err or 'нет ошибки')
 
+# 6. Снять резерв — без полного пересчёта раскроя (раньше ≈ 40 с под общей блокировкой); исходный план не перезаписан
+import time
+base_plan = s.plan_path
+base_bytes = open(base_plan, 'rb').read()
+p2 = next(p for p in d.P if s.plan.place.get(p))
+s.reserve(p2, s.plan.place[p2][0])            # остаток из плана — тот же план
+p3 = next(p for p in d.P if s.plan.place.get(p) and d.order_of[p] != d.order_of[p2])
+s.reserve(p3, s.plan.place[p3][0])
+t = time.monotonic()
+s.unreserve(p2)                               # набор резервов {p3} — новый, раньше здесь был полный пересчёт
+el = time.monotonic() - t
+check('6. снятие резерва без полного пересчёта, план проверен validate.py', el < 5 and s.check['errors'] == 0 and s.check['missing'] == 0, f'{el:.2f} с')
+s.unreserve(p3)
+check('   после снятия всех резервов — исходный план, файл не перезаписан',
+      s.plan_path == base_plan and open(base_plan, 'rb').read() == base_bytes)
+t = time.monotonic()
+s.reload()
+check('   reload без переобучения модели (заявки не менялись)', time.monotonic() - t < 0.5, f'{time.monotonic() - t:.2f} с')
+
+# 7. Материал заказа, которого нет на складе, и склад меньше 5 свободных остатков — экспорт не падает
+d7 = os.path.join(tmp, 'm7')
+os.makedirs(d7)
+mats7 = open(os.path.join(OPEN, 'materials.csv'), encoding='utf8').read().rstrip('\n') + '\nglass-x,Стекло экзотическое 10 мм,10,30000,0\n'
+open(os.path.join(d7, 'materials.csv'), 'w', encoding='utf8').write(mats7)
+ords7 = open(os.path.join(OPEN, 'orders_open.csv'), encoding='utf8').read().rstrip('\n') + '\nO900,P0900,glass-x,500,400,0,деталь\n'
+open(os.path.join(d7, 'orders.csv'), 'w', encoding='utf8').write(ords7)
+st5 = open(os.path.join(OPEN, 'stock_open.csv'), encoding='utf8').read().splitlines()[:6]
+open(os.path.join(d7, 'stock5.csv'), 'w', encoding='utf8').write('\n'.join(st5) + '\n')
+
+
+def exp(stock, out):
+    return subprocess.run([sys.executable, os.path.join(HERE, 'export.py'), '--stock', stock, '--orders', os.path.join(d7, 'orders.csv'),
+                           '--questions', os.path.join(OPEN, 'questions_open.csv'), '--apps', apps, '--dialogs', os.path.join(OPEN, 'dialogs_open.csv'),
+                           '--materials', os.path.join(d7, 'materials.csv'), '--out', out, '--seeds', '1,2', '--iters', '2000',
+                           '--improve-iters', '2000', '--budget', '60'], capture_output=True, text=True)
+
+
+r = exp(os.path.join(OPEN, 'stock_open.csv'), os.path.join(d7, 'out'))
+sol = open(os.path.join(d7, 'out', 'solution.csv'), encoding='utf8').read() if r.returncode == 0 else ''
+check('7. деталь из материала без остатков на складе: комплект прошёл проверку, деталь на NEW',
+      r.returncode == 0 and 'P0900,NEW' in sol, (r.stdout + r.stderr).strip().splitlines()[-1][:120])
+r = exp(os.path.join(d7, 'stock5.csv'), os.path.join(d7, 'out5'))
+files = sorted(os.listdir(os.path.join(d7, 'out5'))) if os.path.isdir(os.path.join(d7, 'out5')) else []
+check('   склад из 5 остатков: пять файлов записаны, экспорт громко предупреждает и выходит с кодом 1',
+      r.returncode == 1 and [f for f in files if f.endswith('.csv')] == sorted(['answers.csv', 'picks.csv', 'sale_cards.csv', 'solution.csv', 'verdicts.csv'])
+      and 'НЕ прошёл проверку' in r.stderr, f'код {r.returncode}, файлов {len(files)}')
+
+# 8. Ассистент и проверка диалогов: длинные числа и форматы цены
+from pricing import Catalog
+from assistant import answer_full, check_dialog
+cat = Catalog(os.path.join(OPEN, 'ksm_knowledge_base.json'))
+a = answer_full(cat, 'Сколько стоит стекло 4 мм прозрачное 100000×100000 мм?')['text']
+check('8. размер 100000×100000 мм не превращается в «0×10000 мм = 0 ₸»', '= 0 ₸' not in a and '0×10000' not in a, a[:90])
+v1 = check_dialog(cat, 'Почём стекло 4 мм прозрачное?', 'Стекло 4 мм прозрачное: 4.500 тг')
+v2 = check_dialog(cat, 'Почём стекло 4 мм прозрачное?', 'Стекло 4 мм прозрачное: 4 500 KZT')
+v3 = check_dialog(cat, 'Почём стекло 4 мм прозрачное?', 'Стекло 4 мм прозрачное: 4.5 тг')
+check('   «4.500 тг» и «4 500 KZT» — верная цена (OK), «4.5 тг» — ERROR',
+      v1['verdict'] == 'OK' and v2['verdict'] == 'OK' and v3['verdict'] == 'ERROR', f"{v1['verdict']}, {v2['verdict']}, {v3['verdict']}")
+
+# 9. Сравнение → резерв → снять резерв → снова резерв: второй раз без пересчёта и без отказа «устарело»
+s.upload_files([dict(name='stock_open.csv', content=open(os.path.join(OPEN, 'stock_open.csv'), encoding='utf8').read())])
+c1 = s.compare('P0052', 'R074', 'R101', 60, 1)
+tag = 'A' if c1['A'] == 'R074' else 'B'
+s.reserve('P0052', 'R074', c1['validation'][tag]['csv'], c1['version'])
+s.unreserve('P0052')
+t = time.monotonic()
+n_cache = len(s.compare_cache)
+c2 = s.compare('P0052', 'R074', 'R101', 60, 1)
+fresh = len(s.compare_cache) > n_cache          # True — посчитано заново, а не взято из готового
+el = time.monotonic() - t
+try:
+    s.reserve('P0052', 'R074', c2['validation'][tag]['csv'], c2['version'])
+    err = None
+except ValueError as e:
+    err = str(e)
+check('9. после «снять резерв» сравнение того же состояния — сразу и с текущей версией, повторный резерв принят',
+      el < 1 and not fresh and not err, f'{el * 1000:.0f} мс, {"пересчёт" if fresh else "из готового"}, {err or "резерв принят"}')
+s.unreserve('P0052')
+
 shutil.rmtree(tmp, ignore_errors=True)
 print(f'ИТОГ: {N[0]} проверок, ' + ('все пройдены' if not FAILS else f'не прошли {len(FAILS)}: ' + '; '.join(FAILS)))
 sys.exit(1 if FAILS else 0)

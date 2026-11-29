@@ -266,6 +266,8 @@ def _optimize_material(d, pk, mid, pinned, iters, rng, deadline, excluded, parts
         insert(p)
     best_val, best_assign = total(), {r: list(v) for r, v in assign.items()}
     cur_val = best_val
+    if not rems:  # остатков этого материала на складе нет: все его детали — на новый лист, улучшать нечего
+        iters = 0
     for it in range(iters):
         if time.monotonic() > deadline:
             if anytime:  # вернуть лучший найденный план: он полный и допустимый

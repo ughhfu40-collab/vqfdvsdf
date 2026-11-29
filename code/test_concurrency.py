@@ -44,7 +44,7 @@ out = [None, None]
 ts = [threading.Thread(target=lambda i=i: out.__setitem__(i, s.compare(pid, A, B, 60, 1))) for i in range(2)]
 [t.start() for t in ts]
 [t.join() for t in ts]
-check('1. два одинаковых сравнения одновременно — один расчёт, один ответ', calls[0] == 1 and out[0] is out[1], f'расчётов {calls[0]}')
+check('1. два одинаковых сравнения одновременно — один расчёт, один ответ', calls[0] == 1 and out[0] == out[1], f'расчётов {calls[0]}')
 
 # 2. устаревший результат: пока считали, план изменился (резерв другой детали)
 calls[0] = 0
@@ -68,7 +68,7 @@ with app.LOCK:
 t.join()
 r = res['r']
 check('2. сравнение, посчитанное по прежнему плану, помечено stale и не кэшируется',
-      r.get('stale') is True and not any(k[0] == r['version'] and k[1] == pid and k[5] == 2 for k in s.compare_cache), f"версия {r['version']} → {s.version}")
+      r.get('stale') is True and not any(k[1] == pid and k[5] == 2 for k in s.compare_cache), f"версия {r['version']} → {s.version}")
 err = None
 try:
     if r['status'] != 'unavailable':

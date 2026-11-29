@@ -212,8 +212,11 @@ class Store:
         self.apps = rd(SP('applications'))
         # Метка «вернулся» есть — модель учится на этих заявках; нет (рабочий файл) — на открытом наборе кейса
         self.apps_labeled = bool(self.apps) and all((a.get(LABEL) or '') != '' for a in self.apps)
-        train = self.apps if self.apps_labeled else rd(os.path.join(OPEN, 'applications_open.csv'))
-        self.model = ReturnModel().fit(train)
+        mkey = (h(SP('applications')), self.apps_labeled)
+        if getattr(self, '_model_key', None) != mkey:  # обучение ≈ 1 с: только когда сменились заявки, не на каждый резерв
+            train = self.apps if self.apps_labeled else rd(os.path.join(OPEN, 'applications_open.csv'))
+            self.model = ReturnModel().fit(train)
+            self._model_key = mkey
         self.model_source = 'загруженные заявки с меткой «вернулся»' if self.apps_labeled else \
             'открытый набор кейса (700 заявок с меткой); в загруженных заявках метки нет'
         self.packer = Packer(self.d)
@@ -234,6 +237,9 @@ class Store:
             print(f'  готово за {time.time() - t:.0f} с', flush=True)
         self.check = validate_plan(self.d, self.plan, self.plan_path, self.validator)
         self.version = getattr(self, 'version', 0) + 1  # сравнения прежней версии устарели
+        # содержимое состояния, от которого зависит сравнение: план (файлы + закрепления) и резервы.
+        # После «резерв → снять резерв» оно совпадает с прежним — готовое сравнение отдаётся сразу, без пересчёта.
+        self.state_key = h(self.plan_path, json.dumps(self.pinned(), sort_keys=True))
 
     def adopt(self, plan_csv):
         """Принять уже проверенный план сравнения как базовый (после резерва)."""
@@ -339,9 +345,9 @@ class Store:
         with LOCK:
             d, plan, packer, version, check = self.d, self.plan, self.packer, self.version, self.check
             res = self.reservations
-            key = (version, pid, A, B, time_limit, seed)
-            if key in self.compare_cache:
-                return self.compare_cache[key]
+            key = (self.state_key, pid, A, B, time_limit, seed)
+            if key in self.compare_cache:  # то же состояние — результат верен и сейчас, с текущей версией
+                return dict(self.compare_cache[key], version=self.version, stale=False)
             ev = self.inflight.get(key)
             mine = ev is None
             if mine:
@@ -351,7 +357,7 @@ class Store:
             ev.wait(time_limit + 120)
             with LOCK:
                 if key in self.compare_cache:
-                    return self.compare_cache[key]
+                    return dict(self.compare_cache[key], version=self.version, stale=False)
             return dict(status='unavailable', reason='Сравнение не завершилось — попробуйте ещё раз.', part=pid, A=A, B=B,
                         version=version, base_check=check)
         try:
@@ -442,7 +448,13 @@ class Store:
             raise ValueError('остаток уже списан: отменить нельзя')
         res.pop(pid, None)
         self.save_res(res)
-        self.reload()
+        key = h(SP('stock'), SP('orders'), SP('materials'), json.dumps(self.pinned(), sort_keys=True), self.iters)
+        if os.path.exists(os.path.join(STATE, f'plan_{key}.csv')):
+            self.reload()  # план для этого набора резервов уже посчитан (например, исходный без резервов)
+        else:
+            # снять закрепление — текущий проверенный план остаётся допустимым; полный пересчёт (десятки секунд
+            # под общим LOCK) не нужен
+            self.adopt(os.path.relpath(self.plan_path, ROOT))
 
     # ------------------------------------------------------------ новая деталь (сценарий ТЗ) и вопрос клиента
     def _new_part_fields(self, f):

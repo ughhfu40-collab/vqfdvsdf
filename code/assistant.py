@@ -11,7 +11,7 @@ MANAGER = 'Уточню у менеджера и вернусь с ответо�
 def _dims(q, item):
     """Размер детали из вопроса (пара чисел через ×), не считая чисел из названия товара."""
     own = set(re.findall(r'\d+', item['название'])) if item else set()
-    for a, b in re.findall(r'(\d{2,5})\s*x\s*(\d{2,5})', norm(q)):
+    for a, b in re.findall(r'(?<!\d)(\d{2,5})\s*x\s*(\d{2,5})(?!\d)', norm(q)):  # не кусок более длинного числа
         if not (a in own and b in own):
             return int(a), int(b)
     return None
@@ -230,8 +230,11 @@ def answer(cat: Catalog, q: str) -> str:
 def _prices(text):
     """Все цены в тексте менеджера: (число, окно текста вокруг для единицы). «12 000 ₸», «12000 тг», «1 500 тенге»."""
     out = []
-    for m in re.finditer(r'(\d[\d\s\u00a0\u202f]*(?:[.,]\d+)?)\s*(?:тг|₸|тенге)', text, re.I):  # «тг», «ТГ», «Тенге», «₸»
-        v = float(re.sub(r'[^\d.]', '', m.group(1).replace(',', '.')))
+    for m in re.finditer(r'(\d[\d\s\u00a0\u202f]*(?:[.,]\d+)?)\s*(?:тг|₸|тенге|kzt)', text, re.I):  # «тг», «ТГ», «Тенге», «₸», «KZT»
+        raw = re.sub(r'\s', '', m.group(1))
+        if re.fullmatch(r'\d{1,3}(\.\d{3})+', raw):  # «4.500 тг» — точка разделяет тысячи, это не 4,5
+            raw = raw.replace('.', '')
+        v = float(re.sub(r'[^\d.]', '', raw.replace(',', '.')))
         # единица — только в своей фразе: до цены — от последней «,;:», после — до следующего знака препинания
         before = re.split(r'[,;:]', text[:m.start()])[-1]
         after = re.split(r'[,;.!?]', text[m.end():])[0][:20]
