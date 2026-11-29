@@ -5,7 +5,7 @@
 import argparse, os, sys, time, random
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from engine import Data, Packer, Plan, solve_material, TRIM
-from improve_plan import read_plan
+from improve_plan import load_plan_or_exit
 from choice import load_validator
 ap = argparse.ArgumentParser()
 for k in ('stock', 'orders', 'materials', 'plan', 'out', 'material'): ap.add_argument('--' + k, required=True)
@@ -13,7 +13,7 @@ ap.add_argument('--budget', type=float, default=120); ap.add_argument('--seed', 
 ap.add_argument('--validator', default=None)
 a = ap.parse_args(); t0 = time.monotonic(); dl = t0 + a.budget
 d = Data(a.stock, a.orders, a.materials); pk = Packer(d); rng = random.Random(a.seed)
-assign = read_plan(d, a.plan); tot = sum(d.area(p) for p in d.P); before = sum(d.area(p) for v in assign.values() for p in v)
+assign = load_plan_or_exit(d, a.plan); tot = sum(d.area(p) for p in d.P); before = sum(d.area(p) for v in assign.values() for p in v)
 mid = a.material; rems = [r for r in d.S if d.S[r]['material_id'] == mid]
 it = 0
 while time.monotonic() < dl - 5:

@@ -5,13 +5,13 @@
 import argparse, math, os, random, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from engine import Data, Plan, TRIM
-from improve_plan import read_plan, Fit
+from improve_plan import load_plan_or_exit, Fit
 ap = argparse.ArgumentParser()
 for k in ('stock', 'orders', 'materials', 'plan', 'out', 'material'): ap.add_argument('--' + k, required=True)
 ap.add_argument('--budget', type=float, default=280); ap.add_argument('--seed', type=int, default=1); ap.add_argument('--t0', type=float, default=0.02)
 a = ap.parse_args(); T0 = time.monotonic(); dl = T0 + a.budget
 d = Data(a.stock, a.orders, a.materials); fit = Fit(d, 40, a.seed); rng = fit.rng; mid = a.material
-assign = read_plan(d, a.plan)
+assign = load_plan_or_exit(d, a.plan)
 rems = [r for r in d.S if d.S[r]['material_id'] == mid]; parts = [p for p in d.P if d.P[p]['material_id'] == mid]
 comp = {p: [r for r in rems if d.compatible(p, r)] for p in parts}
 A = {r: list(assign.get(r, [])) for r in rems}
@@ -27,6 +27,9 @@ def save():
             for p, (x, y, rot) in fit.pack(r, ps).items(): place[p] = (r, x, y, rot)
     Plan(d, {r: v for r, v in full.items() if v}, place).write_csv(a.out + '.tmp'); os.replace(a.out + '.tmp', a.out)
 it = 0
+if not rems or not any(comp.values()):  # у материала нет остатков или ни одна деталь никуда не помещается
+    print(f'{mid}: нечего улучшать — остатков {len(rems)}, деталей, которые куда-то помещаются, нет', flush=True)
+    dl = T0
 while time.monotonic() < dl:
     it += 1
     temp = a.t0 * scale * (1 - (time.monotonic() - T0) / a.budget)
@@ -35,7 +38,8 @@ while time.monotonic() < dl:
     if not free: break
     big = max(free, key=lambda p: area(p) * (0.5 + rng.random()))
     vict = set(rng.sample(comp[big], min(len(comp[big]), rng.randint(1, 2))))
-    while len(vict) < rng.randint(2, 4): vict.add(rng.choice(rems))
+    want = min(rng.randint(2, 4), len(rems))  # не больше, чем остатков у материала (иначе цикл не кончится)
+    while len(vict) < want: vict.add(rng.choice(rems))
     old = {r: A[r] for r in vict}
     for r in vict: A[r] = []
     placed = {p for v in A.values() for p in v}

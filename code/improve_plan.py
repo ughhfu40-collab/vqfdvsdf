@@ -19,15 +19,48 @@ from engine import Data, Packer, Plan, _maxrects, TRIM, GAP
 from choice import load_validator
 
 
+class PlanMismatch(ValueError):
+    """План не соответствует входным файлам (другой склад или другие заказы)."""
+
+
+def plan_problems(d, assign):
+    """Что в плане не сходится со входами: неизвестные остатки и детали, деталь дважды."""
+    out, seen = [], set()
+    for rid, ps in assign.items():
+        if rid not in d.S:
+            out.append(f'остатка {rid} нет на складе')
+        for p in ps:
+            if p not in d.P:
+                out.append(f'детали {p} нет в заказах')
+            elif p in seen:
+                out.append(f'деталь {p} в плане дважды')
+            seen.add(p)
+    return out
+
+
 def read_plan(d, path):
-    assign, place = {}, {}
+    """{remnant_id: [part_id, ...]} из solution.csv. Если план от других входов — PlanMismatch с понятным текстом."""
+    assign = {}
     with open(path, encoding='utf-8-sig') as f:
         for r in csv.DictReader(f):
             rid = (r['remnant_id'] or '').strip()
             if not rid or rid.upper() == 'NEW':
                 continue
-            assign.setdefault(rid, []).append(r['part_id'])
+            assign.setdefault(rid, []).append(r['part_id'].strip())
+    bad = plan_problems(d, assign)
+    if bad:
+        raise PlanMismatch(f'План {path} не соответствует входным файлам (другой склад или заказы?): '
+                           + '; '.join(bad[:5]) + (f' и ещё {len(bad) - 5}' if len(bad) > 5 else ''))
     return assign
+
+
+def load_plan_or_exit(d, path):
+    """Для скриптов командной строки: понятная ошибка и код 2 вместо KeyError."""
+    try:
+        return read_plan(d, path)
+    except PlanMismatch as e:
+        print(f'ОШИБКА: {e}', file=sys.stderr)
+        raise SystemExit(2)
 
 
 class Fit:
@@ -242,7 +275,7 @@ def main(argv=None):
     t0 = time.monotonic()
     d = Data(a.stock, a.orders, a.materials)
     tot = sum(d.area(p) for p in d.P)
-    assign = read_plan(d, a.plan)
+    assign = load_plan_or_exit(d, a.plan)
     before = sum(d.area(p) for ps in assign.values() for p in ps)
     fit = Fit(d, a.tries, a.seed)
     mats = sorted(d.mats, key=lambda m: -sum(d.area(p) for p in d.P if d.P[p]['material_id'] == m))

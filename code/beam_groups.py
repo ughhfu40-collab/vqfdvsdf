@@ -12,7 +12,7 @@ import argparse, itertools, os, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from engine import Data, Packer, Plan, TRIM
-from improve_plan import read_plan
+from improve_plan import load_plan_or_exit
 from choice import load_validator
 
 
@@ -50,7 +50,7 @@ def main():
     t0 = time.monotonic()
     d = Data(a.stock, a.orders, a.materials)
     pk = Packer(d)
-    assign = read_plan(d, a.plan)
+    assign = load_plan_or_exit(d, a.plan)
     tot = sum(d.area(p) for p in d.P)
     before = sum(d.area(p) for ps in assign.values() for p in ps)
     mats = a.only.split(',') if a.only else sorted(d.mats)

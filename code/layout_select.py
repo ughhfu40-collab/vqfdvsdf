@@ -8,13 +8,13 @@
 import argparse, os, random, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from engine import Data, Plan
-from improve_plan import read_plan, Fit
+from improve_plan import load_plan_or_exit, Fit
 ap = argparse.ArgumentParser()
 for k in ('stock', 'orders', 'materials', 'plan', 'out', 'material'): ap.add_argument('--' + k, required=True)
 ap.add_argument('--budget', type=float, default=600); ap.add_argument('--seed', type=int, default=1)
 a = ap.parse_args(); T0 = time.monotonic(); dl = T0 + a.budget
 d = Data(a.stock, a.orders, a.materials); fit = Fit(d, 25, a.seed); rng = fit.rng; mid = a.material
-assign = read_plan(d, a.plan); area = d.area
+assign = load_plan_or_exit(d, a.plan); area = d.area
 rems = [r for r in d.S if d.S[r]['material_id'] == mid]; parts = [p for p in d.P if d.P[p]['material_id'] == mid]
 comp = {p: [r for r in rems if d.compatible(p, r)] for p in parts}
 cr = {r: [p for p in parts if d.compatible(p, r)] for r in rems}
@@ -43,6 +43,9 @@ def insert(p, avoid):
     return False
 big = sorted([p for p in parts if comp[p]], key=lambda p: -area(p))
 it = 0
+if not big:  # у материала нет остатков или ни одна деталь никуда не помещается — раскладок нет
+    print(f'{mid}: нечего улучшать — остатков {len(rems)}, деталей, которые куда-то помещаются, нет', flush=True)
+    dl = T0
 while time.monotonic() < dl:
     it += 1
     free = [p for p in big if p not in where]

@@ -4,16 +4,25 @@
 solution.csv — этот план, sale_cards.csv — из этого же плана (export.sale_cards), answers/picks/verdicts — копия
 из исходного комплекта тех же входов (от раскроя не зависят).
 
+Публикация безопасная: комплект собирается во временной папке рядом с --out и проверяется (validate.py — 0 ошибок,
+ровно 5 карточек продажи на остатки вне плана, все пять файлов). Только после этого он становится --out; прежний
+комплект в --out сохраняется как <out>.prev-<время>. При любой ошибке --out не меняется, код выхода ненулевой.
+Кандидат с деталями или остатками, которых нет во входных файлах, отклоняется с понятной причиной.
+
   python3 code/compose_plan.py --stock S --orders O --materials M --base base_dir \
       --plans run1/solution.csv run2/solution.csv --jsons best_*.json --out out_dir
 """
-import argparse, csv, json, os, shutil, sys
+import argparse, csv, json, os, shutil, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 from engine import Data, Packer, Plan
 from choice import load_validator
 from export import sale_cards, load_buyers, write, CARD_COLS
+from improve_plan import plan_problems
+
+FILES = ('solution.csv', 'sale_cards.csv', 'answers.csv', 'picks.csv', 'verdicts.csv')
+N_CARDS = 5
 
 
 def plan_assign(path):
@@ -43,9 +52,19 @@ def main(argv=None):
     for j in a.jsons:
         if os.path.exists(j):
             cands.append((j, json.load(open(j))['assign']))
+    ok_cands = []
+    for src, asg in cands:
+        bad = plan_problems(d, asg)
+        if bad:
+            print(f'  кандидат {src} отклонён — не соответствует входным файлам: ' + '; '.join(bad[:3]), file=sys.stderr)
+            if src == cands[0][0]:
+                print('ОШИБКА: базовый комплект --base не соответствует входным файлам', file=sys.stderr)
+                return 2
+            continue
+        ok_cands.append((src, asg))
     best = {}
     for mid in d.mats:
-        for src, asg in cands:
+        for src, asg in ok_cands:
             sub = {r: ps for r, ps in asg.items() if r in d.S and d.S[r]['material_id'] == mid}
             parts = [p for ps in sub.values() for p in ps]
             if len(parts) != len(set(parts)) or any(d.P[p]['material_id'] != mid or not d.compatible(p, r)
@@ -71,14 +90,44 @@ def main(argv=None):
     cov = sum(d.area(q) for q in ok) / tot
     print(f'покрытие {cov:.6f}, ошибок validate.py {len(bad)}')
     if bad:
-        print('ошибки — комплект не записан:', bad[:5])
+        print('ОШИБКА: validate.py нашёл ошибки — комплект не записан:', bad[:5], file=sys.stderr)
         return 1
-    os.makedirs(a.out, exist_ok=True)
-    plan.write_csv(os.path.join(a.out, 'solution.csv'))
-    cards = sale_cards(d, set(plan.assign), set(), load_buyers(a.buyers))
-    write(os.path.join(a.out, 'sale_cards.csv'), CARD_COLS, cards)
-    for f in ('answers.csv', 'picks.csv', 'verdicts.csv'):
-        shutil.copy(os.path.join(a.base, f), os.path.join(a.out, f))
+    out = os.path.abspath(a.out)
+    stage = f'{out}.stage-{os.getpid()}'
+    shutil.rmtree(stage, ignore_errors=True)
+    os.makedirs(stage)
+    try:
+        plan.write_csv(os.path.join(stage, 'solution.csv'))
+        cards = sale_cards(d, set(plan.assign), set(), load_buyers(a.buyers))
+        write(os.path.join(stage, 'sale_cards.csv'), CARD_COLS, cards)
+        for f in ('answers.csv', 'picks.csv', 'verdicts.csv'):
+            shutil.copy(os.path.join(a.base, f), os.path.join(stage, f))
+        used = set(plan.assign)
+        problems = []
+        if len(cards) != N_CARDS:
+            problems.append(f'карточек продажи {len(cards)}, нужно ровно {N_CARDS} (свободных остатков не хватает)')
+        if any(c['remnant_id'] in used for c in cards):
+            problems.append('карточка продажи на остаток, который занят в solution.csv')
+        if len({c['remnant_id'] for c in cards}) != len(cards):
+            problems.append('карточки продажи повторяются')
+        missing = [f for f in FILES if not os.path.isfile(os.path.join(stage, f))]
+        if missing:
+            problems.append('нет файлов: ' + ', '.join(missing))
+        if problems:
+            print('ОШИБКА: комплект не опубликован, ' + a.out + ' не изменён: ' + '; '.join(problems), file=sys.stderr)
+            shutil.rmtree(stage, ignore_errors=True)
+            return 1
+        if os.path.exists(out):  # прежний проверенный комплект не теряем
+            prev, n = f'{out}.prev-{time.strftime("%Y%m%d-%H%M%S")}', 1
+            while os.path.exists(prev):
+                n += 1
+                prev = f'{out}.prev-{time.strftime("%Y%m%d-%H%M%S")}-{n}'
+            os.replace(out, prev)
+            print(f'прежний комплект сохранён: {prev}')
+        os.replace(stage, out)
+    except Exception:
+        shutil.rmtree(stage, ignore_errors=True)
+        raise
     print(f'комплект записан в {a.out}: карточек {len(cards)}')
     return 0
 
