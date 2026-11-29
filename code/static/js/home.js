@@ -1,20 +1,11 @@
-// Главная: одна подтверждённая цифра и одна схема из реального примера (O028 · P0075).
+// Главная: схема из реального примера (O028 · P0075).
 // Если примера нет в загруженных данных — схема подписана как иллюстрация.
-import { $, NBSP, pct, esc } from './format.js';
+import { $, NBSP, esc } from './format.js';
 import * as api from './api.js';
 import { st } from './state.js';
 
 const EX = { order: 'O028', part: 'P0075' };
 let cache = null;
-
-function fact() {
-  const c = st.S.plan_check;
-  const src = st.S.open_data
-    ? `текущий проверенный план рабочего места на открытом наборе кейса, validate.py — ошибок ${c.errors}. Это не результат на данных компании.`
-    : `текущий проверенный план на загруженных файлах, validate.py — ошибок ${c.errors}.`;
-  $('#homeFact').innerHTML = `<div class="metric-in"><span class="metric-num">${pct(c.coverage)}</span>
-    <p><b>площади заказов закрыто остатками со склада</b><span>Источник: ${src}</span></p></div>`;
-}
 
 // Схема на тёмной подложке-чертеже: остаток с размерными линиями, деталь, первый рез и будущий кусок.
 function figure(r, width) {
@@ -69,7 +60,6 @@ function illustration() {
 }
 
 export async function renderHome() {
-  fact();
   const fig = $('#homeFig');
   const has = st.S.orders.some(o => o.id === EX.order);
   if (!has) { fig.innerHTML = illustration(); return; }
