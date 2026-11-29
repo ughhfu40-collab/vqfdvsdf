@@ -11,9 +11,10 @@ MANAGER = 'Уточню у менеджера и вернусь с ответо�
 def _dims(q, item):
     """Размер детали из вопроса (пара чисел через ×), не считая чисел из названия товара."""
     own = set(re.findall(r'\d+', item['название'])) if item else set()
-    for a, b in re.findall(r'(?<!\d)(\d{2,5})\s*x\s*(\d{2,5})(?!\d)', norm(q)):  # не кусок более длинного числа
-        if not (a in own and b in own):
-            return int(a), int(b)
+    for a, b in re.findall(r'(?<!\d)(\d{1,5})\s*x\s*(\d{1,5})(?!\d)', norm(q)):  # не кусок более длинного числа
+        width, height = int(a), int(b)
+        if width and height and not (a in own and b in own):
+            return width, height
     return None
 
 
@@ -201,17 +202,14 @@ def answer(cat: Catalog, q: str) -> str:
         if not m2:
             return f'Здравствуйте! Для «{name}» в базе нет цены за м², расчёт по размерам сделает менеджер.'
         area = d[0] * d[1] / 1e6
+        area_text = fmt_num(area) if area >= 0.005 else f'{area:.6f}'.rstrip('0').replace('.', ',')
         k = _qty(q, item)
         if k and k > 1:  # «1200×800, 2 штуки» — цена за все детали
-            return (f'Здравствуйте! {name}, {d[0]}×{d[1]} мм: {fmt_num(area)} м² × {fmt(m2)} ₸/м² = {fmt(area * m2)} ₸ за штуку; '
+            return (f'Здравствуйте! {name}, {d[0]}×{d[1]} мм: {area_text} м² × {fmt(m2)} ₸/м² = {fmt(area * m2)} ₸ за штуку; '
                     f'{k} шт. × {fmt(area * m2)} ₸ = {fmt(k * area * m2)} ₸. Это предварительная цена, окончательную подтвердит менеджер.')
-        return (f'Здравствуйте! {name}, {d[0]}×{d[1]} мм: {fmt_num(area)} м² × {fmt(m2)} ₸/м² = {fmt(area * m2)} ₸. '
+        return (f'Здравствуйте! {name}, {d[0]}×{d[1]} мм: {area_text} м² × {fmt(m2)} ₸/м² = {fmt(area * m2)} ₸. '
                 'Это предварительная цена, окончательную подтвердит менеджер.')
-    per_m2 = bool(re.search(r'м2|м²|метр|квадратн|\bквадрат\b|\bкв\b', n))  # «квадратик» — название, не м²
-    own = norm(item['название'])
-    wants_sheet = (re.search(r'цел\w* лист|лист\w* целик|за лист|цен\w* лист|листом|\d+\s*лист(а|ов)\b|\bлист(а|ов)\b', n)
-                   or ('лист' in n and 'лист' not in own))
-    if wants_sheet and not per_m2:
+    if _wants_sheet(n, item):
         if sheet:
             k = _qty(q, item)
             if k and k > 1:
@@ -226,6 +224,15 @@ def answer(cat: Catalog, q: str) -> str:
     return f'Здравствуйте! Цены на «{name}» в базе нет. ' + MANAGER
 
 
+def _wants_sheet(question, item):
+    """Вопрос про цену листа, включая сокращённое название позиции."""
+    if re.search(r'м2|м²|метр|квадратн|\bквадрат\b|\bкв\b', question):
+        return False
+    own = norm(item['название'])
+    return (bool(re.search(r'цел\w* лист|лист\w* целик|за лист|цен\w* лист|листом|\bлист(а|ов)\b', question))
+            or question.count('лист') > own.count('лист'))
+
+
 # ------------------------------------------------------------------ проверка диалогов
 def _prices(text):
     """Все цены в тексте менеджера: (число, окно текста вокруг для единицы). «12 000 ₸», «12000 тг», «1 500 тенге»."""
@@ -235,8 +242,8 @@ def _prices(text):
         if re.fullmatch(r'\d{1,3}(\.\d{3})+', raw):  # «4.500 тг» — точка разделяет тысячи, это не 4,5
             raw = raw.replace('.', '')
         v = float(re.sub(r'[^\d.]', '', raw.replace(',', '.')))
-        # единица — только в своей фразе: до цены — от последней «,;:», после — до следующего знака препинания
-        before = re.split(r'[,;:]', text[:m.start()])[-1]
+        # Учитываем границы предложений и сохраняем десятичные точки в числах.
+        before = re.split(r'[,;:!?\n]|(?<!\d)\.|\.(?!\d)', text[:m.start()])[-1]
         after = re.split(r'[,;.!?]', text[m.end():])[0][:20]
         out.append((v, (before + ' ' + after).lower().replace('ё', 'е')))
     return out
@@ -265,8 +272,7 @@ def check_dialog(cat: Catalog, client: str, manager: str):
     m2, sheet = item.get('цена_за_м2_тг'), item.get('цена_листа_тг')
     retail, opt = item.get('цена_розница_тг'), item.get('цена_от_100_шт_тг')
     k = _qty(client, item)
-    cn, own = norm(client), norm(item['название'])
-    wants_sheet = bool(sheet) and cn.count('лист') > own.count('лист')  # «лист» сверх названия позиции
+    wants_sheet = bool(sheet) and _wants_sheet(norm(client), item)
     d = _dims(client, item) if mat else None
     piece = round(d[0] * d[1] / 1e6 * m2) if d and m2 else None   # «1200×800 мм» — цена детали: площадь × тариф
     if piece is not None:

@@ -4,6 +4,8 @@
   python3 code/test_input_robustness.py
 """
 import os, sys, json, shutil, tempfile, subprocess
+from pathlib import Path
+from unittest.mock import patch
 os.environ['KSM_STATE'] = tempfile.mkdtemp(prefix='ksm_robust_')
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -123,9 +125,9 @@ st5 = open(os.path.join(OPEN, 'stock_open.csv'), encoding='utf8').read().splitli
 open(os.path.join(d7, 'stock5.csv'), 'w', encoding='utf8').write('\n'.join(st5) + '\n')
 
 
-def exp(stock, out):
+def exp(stock, out, applications=apps):
     return subprocess.run([sys.executable, os.path.join(HERE, 'export.py'), '--stock', stock, '--orders', os.path.join(d7, 'orders.csv'),
-                           '--questions', os.path.join(OPEN, 'questions_open.csv'), '--apps', apps, '--dialogs', os.path.join(OPEN, 'dialogs_open.csv'),
+                           '--questions', os.path.join(OPEN, 'questions_open.csv'), '--apps', applications, '--dialogs', os.path.join(OPEN, 'dialogs_open.csv'),
                            '--materials', os.path.join(d7, 'materials.csv'), '--out', out, '--seeds', '1,2', '--iters', '2000',
                            '--improve-iters', '2000', '--budget', '60'], capture_output=True, text=True)
 
@@ -171,6 +173,70 @@ except ValueError as e:
 check('9. после «снять резерв» сравнение того же состояния — сразу и с текущей версией, повторный резерв принят',
       el < 1 and not fresh and not err, f'{el * 1000:.0f} мс, {"пересчёт" if fresh else "из готового"}, {err or "резерв принят"}')
 s.unreserve('P0052')
+
+# 10. Провал первой проверки повторного экспорта сохраняет весь прежний комплект.
+from export import FILES
+bundle = Path(d7) / 'out'
+snapshot = {name: (bundle / name).read_bytes() for name in FILES}
+short_apps = Path(d7) / 'apps4.csv'
+short_apps.write_text('\n'.join(Path(apps).read_text(encoding='utf8').splitlines()[:5]) + '\n', encoding='utf8')
+r = exp(os.path.join(OPEN, 'stock_open.csv'), str(bundle), str(short_apps))
+check('10. четыре заявки: прежние пять CSV сохранены побайтно', r.returncode == 1 and
+      all((bundle / name).read_bytes() == snapshot[name] for name in FILES) and not list(bundle.glob('.stage*')))
+
+# 11. Заголовки с кавычками распознаются при загрузке через обычное действие приложения.
+try:
+    batch = s.upload_files([dict(name='input.csv', content='"id","question"\n"Q1","Почём стекло 6 мм прозрачное?"\n')])
+    quoted_ok = batch['batch']['questions']['rows'] == 1
+except CsvError:
+    quoted_ok = False
+check('11. CSV с заголовком в кавычках распознан и обработан', quoted_ok)
+
+# 12. Малое число итераций работает. Невозможный второй резерв не портит состояние и перезапуск.
+with tempfile.TemporaryDirectory(prefix='ksm_reserve_') as state, patch.object(app, 'STATE', state):
+    for kind, filename, row in (
+        ('stock', 'stock_open.csv', 'RTEST,clear-4,1010,1010,0,0,Тест'),
+        ('orders', 'orders_open.csv', 'OTEST,P1,clear-4,800,800,0,деталь\nOTEST,P2,clear-4,800,800,0,деталь'),
+    ):
+        header = (Path(OPEN) / filename).read_text(encoding='utf8').splitlines()[0]
+        Path(app.SP(kind)).write_text(f'{header}\n{row}\n', encoding='utf8')
+    startup = subprocess.run([sys.executable, '-c', 'import app; assert app.Store(iters=1).check["errors"] == 0'],
+                             cwd=HERE, env=dict(os.environ, KSM_STATE=state), capture_output=True, text=True)
+    check('12a. Store запускается с --iters 1', startup.returncode == 0)
+
+    # Отдельное число итераций позволяет проверить резерв и на версии с багом --iters.
+    tiny = app.Store(iters=3000)
+    placed = next(iter(tiny.plan.place))
+    unplaced = next(p for p in tiny.d.P if p != placed)
+    tiny.reserve(placed, 'RTEST')
+    before = (Path(tiny.res_path).read_bytes(), tiny.plan_path, tiny.version)
+    try:
+        tiny.reserve(unplaced, 'RTEST')
+        rejected = False
+    except ValueError:
+        rejected = True
+    after = (Path(tiny.res_path).read_bytes(), tiny.plan_path, tiny.version)
+    try:
+        restarted = app.Store(iters=3000)
+        restart_ok = restarted.pinned() == {placed: 'RTEST'} and restarted.check['errors'] == 0
+    except ValueError:
+        restart_ok = False
+    check('12b. невозможный резерв отклонён, состояние прежнее, перезапуск успешен', rejected and before == after and restart_ok)
+
+# 13. У каждой цены своя единица, правильные итоги проходят, неверные отклоняются.
+for label, question, reply, wrong_reply, expected in (
+    ('итог после точки', 'Сколько стоит стекло 6 мм прозрачное 1200×800, 2 штуки?',
+     '8 000 ₸ за м². Итого 15 360 ₸.', '8 000 ₸ за м². Итого 8 000 ₸.', 15360),
+    ('два листа', 'Сколько стоят два листа зеркала 4 мм 2750×1605?',
+     '24 000 ₸ за лист, итого 48 000 ₸.', '24 000 ₸ за лист, итого 9 500 ₸.', 48000),
+    ('размер 900×5 мм', 'Сколько стоит стекло 6 мм прозрачное 900×5 мм?',
+     'Деталь стоит 36 ₸.', 'Деталь стоит 8 000 ₸.', 36),
+):
+    good, bad = check_dialog(cat, question, reply), check_dialog(cat, question, wrong_reply)
+    check(f'13. {label}: верный ответ OK, неверный ERROR',
+          good['verdict'] == 'OK' and bad['verdict'] == 'ERROR' and bad['correct'] == expected)
+a = answer_full(cat, 'Сколько стоит стекло 6 мм прозрачное 900×5 мм?')['text']
+check('    размер 900×5 мм: ассистент показывает площадь и цену', '0,0045 м²' in a and '= 36 ₸' in a)
 
 shutil.rmtree(tmp, ignore_errors=True)
 print(f'ИТОГ: {N[0]} проверок, ' + ('все пройдены' if not FAILS else f'не прошли {len(FAILS)}: ' + '; '.join(FAILS)))

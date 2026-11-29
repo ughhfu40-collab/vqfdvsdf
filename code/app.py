@@ -4,7 +4,7 @@
 Запуск:  python3 code/app.py         → http://localhost:8000
 Только стандартная библиотека Python 3.9+. Аккаунты, платные API и GPU не нужны.
 """
-import csv, filecmp, hashlib, io, json, os, shutil, sys, threading, time, argparse
+import csv, filecmp, hashlib, io, json, os, shutil, sys, tempfile, threading, time, argparse
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
@@ -40,7 +40,11 @@ LOCK = threading.RLock()
 def h(*paths_or_text):
     m = hashlib.sha1()
     for x in paths_or_text:
-        m.update(open(x, 'rb').read() if os.path.exists(x) else str(x).encode())
+        if isinstance(x, (str, bytes, os.PathLike)) and os.path.isfile(x):
+            with open(x, 'rb') as f:
+                m.update(f.read())
+        else:
+            m.update(str(x).encode())
     return m.hexdigest()[:12]
 
 
@@ -206,6 +210,10 @@ class Store:
     def pinned(self):
         return {p: v['remnant'] for p, v in self.reservations.items()}
 
+    def _plan_path(self, pinned):
+        key = h(SP('stock'), SP('orders'), SP('materials'), json.dumps(pinned, sort_keys=True), self.iters)
+        return os.path.join(STATE, f'plan_{key}.csv')
+
     def reload(self):
         self.d = Data(SP('stock'), SP('orders'), SP('materials'))
         self.cat = Catalog(SP('kb'), label=self._json(self.sources_path, {}).get('kb', {}).get('name'))
@@ -226,25 +234,27 @@ class Store:
         if gone:  # запись о списании не теряется: уходит в историю списаний
             json.dump(self._json(self.history_path, []) + gone, open(self.history_path, 'w', encoding='utf8'), ensure_ascii=False, indent=1)
         self.save_res(res)
-        key = h(SP('stock'), SP('orders'), SP('materials'), json.dumps(self.pinned(), sort_keys=True), self.iters)
-        self.plan_path = os.path.join(STATE, f'plan_{key}.csv')
+        pinned = self.pinned()
+        self.plan_path = self._plan_path(pinned)
         if os.path.exists(self.plan_path):
             self.plan = plan_from_csv(self.d, self.plan_path)
         else:
             t = time.time()
             print(f'Считаю базовый раскрой ({self.iters} итераций)…', flush=True)
-            self.plan = solve(self.d, pinned=self.pinned(), iters=self.iters, time_limit=900, packer=self.packer)
+            self.plan = solve(self.d, pinned=pinned, iters=self.iters, time_limit=900, packer=self.packer)
             print(f'  готово за {time.time() - t:.0f} с', flush=True)
         self.check = validate_plan(self.d, self.plan, self.plan_path, self.validator)
-        self.version = getattr(self, 'version', 0) + 1  # сравнения прежней версии устарели
+        self._set_plan_version(h(self.plan_path, json.dumps(pinned, sort_keys=True)))
+
+    def _set_plan_version(self, state_key):
+        self.version += 1  # сравнения прежней версии устарели
         # содержимое состояния, от которого зависит сравнение: план (файлы + закрепления) и резервы.
         # После «резерв → снять резерв» оно совпадает с прежним — готовое сравнение отдаётся сразу, без пересчёта.
-        self.state_key = h(self.plan_path, json.dumps(self.pinned(), sort_keys=True))
+        self.state_key = state_key
 
     def adopt(self, plan_csv):
         """Принять уже проверенный план сравнения как базовый (после резерва)."""
-        key = h(SP('stock'), SP('orders'), SP('materials'), json.dumps(self.pinned(), sort_keys=True), self.iters)
-        dst = os.path.join(STATE, f'plan_{key}.csv')
+        dst = self._plan_path(self.pinned())
         shutil.copy(os.path.join(ROOT, plan_csv), dst)
         self.reload()
 
@@ -421,14 +431,31 @@ class Store:
         if old and old['remnant'] == rid:
             return old  # повторный клик по тому же резерву
         res[pid] = dict(remnant=rid, order=d.order_of[pid], status='reserved', at=time.strftime('%Y-%m-%d %H:%M'))
-        self.save_res(res)
+        pinned = {p: v['remnant'] for p, v in res.items()}
+        dst = self._plan_path(pinned)
         if plan_csv:
-            self.adopt(plan_csv)
+            plan = plan_from_csv(d, os.path.join(ROOT, plan_csv))
         elif self.plan.place.get(pid, (None,))[0] == rid:
-            # остаток уже стоит за деталью в проверенном плане — тот же план годится и с закреплением, пересчёт не нужен
-            self.adopt(os.path.relpath(self.plan_path, ROOT))
+            plan = self.plan
+        elif os.path.exists(dst):
+            plan = plan_from_csv(d, dst)
         else:
-            self.reload()
+            plan = solve(d, pinned=pinned, iters=self.iters, time_limit=900, packer=self.packer)
+        if any(plan.place.get(p, (None,))[0] != r for p, r in pinned.items()):
+            raise ValueError('план раскроя не учитывает все резервы')
+
+        # Сначала готовим план. При сбое расчёта или проверки резерв и текущий план остаются прежними.
+        with tempfile.TemporaryDirectory(dir=STATE) as stage:
+            candidate = os.path.join(stage, 'plan.csv')
+            check = validate_plan(d, plan, candidate, self.validator)
+            if check['errors'] or check['missing']:
+                raise ValueError('план раскроя для резерва не прошёл проверку')
+            state_key = h(candidate, json.dumps(pinned, sort_keys=True))
+            os.replace(candidate, dst)
+            self.save_res(res)
+
+        self.plan, self.plan_path, self.check = plan, dst, dict(check, csv=os.path.relpath(dst, ROOT))
+        self._set_plan_version(state_key)
         return res[pid]
 
     def use(self, pid):
@@ -448,8 +475,7 @@ class Store:
             raise ValueError('остаток уже списан: отменить нельзя')
         res.pop(pid, None)
         self.save_res(res)
-        key = h(SP('stock'), SP('orders'), SP('materials'), json.dumps(self.pinned(), sort_keys=True), self.iters)
-        if os.path.exists(os.path.join(STATE, f'plan_{key}.csv')):
+        if os.path.exists(self._plan_path(self.pinned())):
             self.reload()  # план для этого набора резервов уже посчитан (например, исходный без резервов)
         else:
             # снять закрепление — текущий проверенный план остаётся допустимым; полный пересчёт (десятки секунд

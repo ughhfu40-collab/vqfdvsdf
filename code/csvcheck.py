@@ -30,7 +30,10 @@ def detect(name, content):
     text = (content or '').lstrip('﻿').lstrip()
     if (name or '').lower().endswith('.json') or text.startswith('{'):
         return 'kb'
-    head = [c.strip() for c in text.splitlines()[0].split(',')] if text else []
+    try:
+        head = [c.strip() for c in next(csv.reader(io.StringIO(text)), [])]
+    except csv.Error as e:
+        raise CsvError(f'Не удалось прочитать заголовок файла «{name}»: {e}.') from e
     hs = set(head)
     if {'x_mm', 'y_mm', 'rot'} <= hs:
         raise CsvError(f'«{name}» — файл решения (solution.csv). Его не загружают: инструмент строит раскрой сам. '

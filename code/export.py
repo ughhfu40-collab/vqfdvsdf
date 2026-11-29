@@ -7,7 +7,7 @@
      --dialogs data/open/dialogs_open.csv --out closed_run_open
 Закрытый прогон: те же ключи с файлами *_closed*.csv и --out closed_run.
 """
-import argparse, contextlib, csv, io, json, os, shutil, sys, time
+import argparse, contextlib, csv, io, json, os, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -103,33 +103,28 @@ CARD_COLS = ['remnant_id', 'title', 'price_tg', 'description', 'target_buyer', '
 def _stage_and_promote(a, d, plan, pinned, buyers, fixed, tag, force=False):
     """Пишет полный комплект из пяти файлов в отдельную папку, проверяет его check_submission.py и только потом
     переносит в --out. Если проверка не прошла — в --out остаётся прежний полный проверенный комплект."""
-    stage = os.path.join(a.out, f'.stage_{tag}')
-    shutil.rmtree(stage, ignore_errors=True)
-    os.makedirs(stage)
-    plan.write_csv(os.path.join(stage, 'solution.csv'))
-    cards = sale_cards(d, set(plan.assign), set(pinned.values()), buyers)  # из этого самого solution.csv
-    write(os.path.join(stage, 'sale_cards.csv'), CARD_COLS, cards)
-    for name, (header, rows) in fixed.items():
-        write(os.path.join(stage, name), header, rows)
     from check_submission import main as check_main
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        rc = check_main(['--dir', stage, '--stock', a.stock, '--orders', a.orders, '--questions', a.questions,
-                         '--apps', a.apps, '--dialogs', a.dialogs, '--materials', a.materials, '--buyers', a.buyers])
-    if rc and force:  # базовый комплект: лучше записать с предупреждением, чем оставить папку пустой
-        for f in FILES:
-            os.replace(os.path.join(stage, f), os.path.join(a.out, f))
-        shutil.rmtree(stage, ignore_errors=True)
-        return False, buf.getvalue()
-    if rc:
-        print(f'  комплект «{tag}» не прошёл проверку — оставляю прежний:', flush=True)
-        print('\n'.join('    ' + l for l in buf.getvalue().splitlines() if 'НЕ ПРОШЁЛ' in l), flush=True)
-        shutil.rmtree(stage, ignore_errors=True)
-        return False, buf.getvalue()
-    for f in ('sale_cards.csv', 'solution.csv', 'answers.csv', 'picks.csv', 'verdicts.csv'):
-        os.replace(os.path.join(stage, f), os.path.join(a.out, f))  # та же файловая система: замена мгновенная
-    shutil.rmtree(stage, ignore_errors=True)
-    return True, buf.getvalue()
+
+    with tempfile.TemporaryDirectory(prefix=f'.stage_{tag}_', dir=a.out) as stage:
+        plan.write_csv(os.path.join(stage, 'solution.csv'))
+        cards = sale_cards(d, set(plan.assign), set(pinned.values()), buyers)  # из этого самого solution.csv
+        write(os.path.join(stage, 'sale_cards.csv'), CARD_COLS, cards)
+        for name, (header, rows) in fixed.items():
+            write(os.path.join(stage, name), header, rows)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = check_main(['--dir', stage, '--stock', a.stock, '--orders', a.orders, '--questions', a.questions,
+                             '--apps', a.apps, '--dialogs', a.dialogs, '--materials', a.materials, '--buyers', a.buyers])
+        if rc:
+            existing = all(os.path.isfile(os.path.join(a.out, name)) for name in FILES)
+            if not force or existing:
+                print(f'  комплект «{tag}» не прошёл проверку — оставляю прежние файлы:', flush=True)
+                print('\n'.join('    ' + line for line in buf.getvalue().splitlines() if 'НЕ ПРОШЁЛ' in line), flush=True)
+                return False, buf.getvalue()
+            print(f'  комплект «{tag}» не прошёл проверку — записываю запасной комплект в {a.out}', flush=True)
+        for name in FILES:
+            os.replace(os.path.join(stage, name), os.path.join(a.out, name))
+        return rc == 0, buf.getvalue()
 
 
 def _compose(d, best, pinned):
@@ -154,8 +149,8 @@ def export_plans(d, pinned, a, t0, buyers, fixed):
     ok, log = _stage_and_promote(a, d, plan, pinned, buyers, fixed, f'seed{seeds[0]}', force=True)
     if not ok:
         print(log)
-        raise SystemExit(f'ВНИМАНИЕ: пять файлов записаны в {a.out}, но комплект НЕ прошёл проверку — см. строки [НЕ ПРОШЁЛ] выше. '
-                         'Исправьте входные файлы и запустите экспорт снова; если времени нет — сдавайте эти файлы.')
+        raise SystemExit('ВНИМАНИЕ: новый комплект НЕ прошёл проверку — см. строки [НЕ ПРОШЁЛ] выше. '
+                         'Исправьте входные файлы и запустите экспорт снова.')
     print(f'  сид {seeds[0]}: покрытие {area / tot:.4%}, ошибок {len(bad)} — полный комплект записан '
           f'({time.monotonic() - t0:.0f} с)', flush=True)
     best_area, best_log = area, log
