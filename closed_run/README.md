@@ -4,7 +4,7 @@
 |---|---|
 | до 10:00 | Свежий клон ветки, проверка репетиции (шаг 0). Ноутбук на зарядке, Python 3.9+. |
 | 10:00 | Скачать пять файлов организаторов в `data/closed/` (папка в `.gitignore`, в git не попадает). |
-| 10:00–10:12 | Шаг 1: экспорт — не дольше 10 мин (`--budget 600`), полный проверенный комплект на диске уже через ≈ 25 с. |
+| 10:00–10:12 | Шаг 1: экспорт — не дольше 10 мин (`--budget 600`), полный проверенный комплект на диске уже через ≈ 40 с. |
 | 10:02–10:15 | Шаг 1а (второй человек, параллельно с экспортом): заявки в интерфейс, «Проверка менеджеров», независимый пересчёт M1–M5, путь «остаток → цена → ответ → напоминание». |
 | 10:12–10:20 | Шаг 2: проверки пяти CSV валидаторами. |
 | до 11:00 | Шаг 3: загрузить пять CSV в подпапку `closed_run` на Google Диске. **Отсечка по времени создания файлов на Диске — 11:05.** |
@@ -34,7 +34,7 @@ for f in solution sale_cards answers picks verdicts; do cmp /tmp/rehearsal/$f.cs
 python3 code/export.py --stock data/closed/stock_closed_A.csv --orders data/closed/orders_closed_A.csv --questions data/closed/questions_closed.csv --apps data/closed/applications_closed.csv --dialogs data/closed/dialogs_closed.csv --out closed_run
 ```
 
-Быстрый запасной вариант (только базовый план, ≈ 20 с) — если что-то пошло не так или времени мало:
+Быстрый запасной вариант (только базовый план, ≈ 40 с) — если что-то пошло не так или времени мало:
 
 ```bash
 python3 code/export.py --stock data/closed/stock_closed_A.csv --orders data/closed/orders_closed_A.csv --questions data/closed/questions_closed.csv --apps data/closed/applications_closed.csv --dialogs data/closed/dialogs_closed.csv --out closed_run --seeds 1

@@ -185,7 +185,7 @@ def compare(d, base, pid, A, B, pinned=None, excluded=(), iters=20000, seed=1, t
             comp = [r for r in d.S if d.compatible(x['part'], r, excluded)]
             if comp == [rid] and (d.tempered(mid) or not two_fit(d, rid, pid, x['part'])):
                 proofs.append(f"{x['part']} подходит только к {rid}, а вместе с {pid} в {rid} не помещается — "
-                              f"в варианте {tag} она уходит на новый лист при любом раскрое.")
+                              f"при выборе {rid} для {pid} она уходит на новый лист при любом раскрое.")
                 only.append(dict(part=x['part'], order=x['order'], remnant=rid, lost_in=tag))
     res['proofs'] = proofs
     res['only'] = only  # то же, структурно: для фразы «подходит только к» на экране
